@@ -1,0 +1,11 @@
+package com.klownicle.familyframe;
+import java.io.*;
+import java.nio.file.*;
+/** Deterministic local bytes and a race hook; no sockets or real requests. */
+final class FrameClient {
+    byte[] bytes={1,15};boolean fail;Runnable duringDownload;
+    int status,posts;Runnable duringJson;
+    static final class HttpFailure extends IOException {final int status;HttpFailure(int status){this.status=status;}}
+    org.json.JSONObject json(String path,org.json.JSONObject body,boolean auth)throws Exception{posts++;if(duringJson!=null)duringJson.run();if(status!=0)throw new HttpFailure(status);return new org.json.JSONObject().put("collectionId",body.getString("collectionId")).put("photoId",body.getString("photoId")).put("hidden",body.getBoolean("hidden")).put("hiddenVersion",posts);}
+    void download(String path,File destination,long limit,boolean image)throws Exception{if(duringDownload!=null)duringDownload.run();if(fail)throw new IOException("Synthetic failure");Files.write(destination.toPath(),bytes);}
+}
