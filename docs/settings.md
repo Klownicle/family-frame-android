@@ -1,0 +1,80 @@
+# Playback and settings reference
+
+Tap the photo to show the overlay. Album/date text appears in readable bubbles on the left;
+direct photos without an album display **Camera**. Playback controls are on the right and
+highlight when pressed. Next/Previous, Pause/Resume and Settings are touch targets. Swipe
+horizontally for next/previous. Previous follows history and forward retraces it. Controls hide
+again during playback so the photo is unobstructed. The settings use a fixed side navigation;
+only content lists such as Wi-Fi, logs and cached photos scroll/page within their areas.
+
+## Display, sound and playback
+
+| Setting | Behavior / range |
+|---|---|
+| Brightness | 0–100; app/window control subject to device minimum |
+| Volume | 0–100 of the device media-volume range |
+| Photo duration | 5–3,600 seconds; default 15 |
+| Image mode | Fill default; Fit shows the whole photo |
+| Fade transition | Photo crossfade option |
+| Album/date overlays | Shown on interaction; corresponding visibility preferences |
+| Photo countdown | Optional thin reverse progress line along the bottom, on by default |
+| Order | Shuffle; Chronological; Photos On This Day (Any Day Fallback) |
+
+Fill scales without stretching and normally aligns to the bottom. When valid anonymous face
+geometry is available from Immich it protects the group when choosing a crop. If faces cannot
+all fit safely, a whole-photo Fit fallback can leave borders even when Fill is selected. Missing
+or unusable face hints use bottom-aligned Fill; unusual edited assets may lack compatible hints.
+The server needs optional `face.read`; no recognized person names/identities are sent to the app.
+
+Pinch out to zoom the current photo; pinch in to the minimum whole-photo view. One-finger drag
+pans while zoomed, so use explicit Next/Previous buttons when needed. Zoom resets on photo
+change and uses the cached image resolution. Pause freezes the countdown; resume begins a new
+interval. Random playback avoids the immediately preceding photo, but is not a shuffle-bag
+guarantee that every cached item must appear before any repeat.
+
+## Sleep and clock
+
+Sleep defaults to 22:00–07:00 using the configured timezone; equal start/end disables the
+schedule. The app presents a black/dim screen, not a proven hardware backlight-off state.
+Touch can wake it temporarily for 15 minutes. A completely powered-off device needs physical
+power-on. Date & time offers startup time sync (default On), Sync now, confirmed manual date/time,
+and timezone. About has certificate/hostname/validity checks. See reliability.md for sources/limits.
+
+## Wi-Fi and connection
+
+Our Wi-Fi section lists networks, connects/reconnects saved networks, shows network details and
+offers Disconnect. Scanning can require Android location permission/services. Connection Setup
+edits HTTPS server URL and configurable custom headers, retains the header when host changes,
+and explicitly opts into insecure HTTP. A new controller requires re-enrollment. Header and login
+are saved privately; a Cloudflare header alone is not the frame's identity credential.
+
+## Storage, Cached Library and Hidden Images
+
+Storage graphs show photo/staging/other/free space on the data filesystem, not the advertised
+32 GB raw flash. The default cache budget is 512 MiB with a 1 GiB free-space floor. Local cache
+budget is configurable between 64 MiB and 16 GiB, subject to actual capacity. Clear cache asks
+for confirmation, retains enrollment/assignments and downloads a fresh cache generation.
+
+Cached Library shows 12 small, non-enlargeable previews per page in a three-column scrolling
+grid, with Previous/Next/Refresh. The red X confirms removing that cache selection and queues
+another eligible photo if available. This does not delete the Immich asset or permanently hide it.
+
+The slideshow's red X instead confirms **Do Not Show Again** for that frame/source. Hidden
+Images is **on the physical app only**, with previews and Unhide. Offline hides queue for replay;
+no Immich deletion or library mutation occurs. Other frames are unaffected. See cache-and-sync.md.
+
+## Sync, updates and maintenance
+
+Sync & activity shows phase, photos N of target, downloaded bytes, average current-pass request
+speed, last successful sync and errors/retries. The on-device temporary log is bounded to 100
+entries **and** 32 KiB, paged six rows at a time; clearing it does not clear photos. It resets
+with the process rather than growing on disk indefinitely.
+
+App updates has automatic startup checking (On by default), manual check/download/install and
+version information. An available startup offer times out after 15 seconds without installing.
+An update always needs the user's approval; see development.md for integrity checks.
+
+About & controls shows manufacturer/model, Android/firmware, display, memory and app details;
+root/maintenance controls expose USB debugging, app-install permission, startup chooser,
+certificate checking, and confirmed graceful Restart/Power off. USB debugging Off interrupts
+the PC's connection; the same touchscreen control can turn it back On. No network ADB is enabled.
