@@ -1,0 +1,30 @@
+#requires -Version 7.0
+[CmdletBinding()]
+param(
+    [string]$JavaBin = (Split-Path (Get-Command javac -ErrorAction Stop).Source),
+    [string]$JsonJar = (Join-Path $PSScriptRoot '..\local\test-deps\json-20180813.jar')
+)
+$ErrorActionPreference='Stop'
+if(-not (Test-Path -LiteralPath $JsonJar -PathType Leaf)){throw 'Supply -JsonJar with an existing org.json JVM jar; this test does not download dependencies.'}
+$app=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$classes=Join-Path $app 'build\photo-store-tests'
+[void](New-Item -ItemType Directory -Path $classes -Force)
+$sources=@(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'host') -Filter '*.java' -Recurse -File | ForEach-Object FullName)
+foreach($name in @('PhotoStore','PhotoIdentity','CachePolicy','CacheLeases','CacheLiveFiles','StorageGate','HiddenStore','HiddenSync')){$sources+=Join-Path $app "src\main\java\com\klownicle\familyframe\$name.java"}
+$sources+=Join-Path $PSScriptRoot 'PhotoStoreRevisionTest.java'
+$sources+=Join-Path $PSScriptRoot 'HiddenStoreTest.java'
+$sources+=Join-Path $PSScriptRoot 'HiddenPreviewTest.java'
+$sources+=Join-Path $PSScriptRoot 'HiddenSyncTest.java'
+& (Join-Path $JavaBin 'javac.exe') --release 8 -encoding UTF-8 -classpath $JsonJar -d $classes @sources
+if($LASTEXITCODE -ne 0){throw 'PhotoStore host test compilation failed.'}
+& (Join-Path $JavaBin 'java.exe') -cp "$classes;$JsonJar" com.klownicle.familyframe.PhotoStoreRevisionTest (Join-Path $app 'build\photo-store-test-data')
+if($LASTEXITCODE -ne 0){throw 'PhotoStore revision lifecycle tests failed.'}
+
+& (Join-Path $JavaBin 'java.exe') -cp "$classes;$JsonJar" com.klownicle.familyframe.HiddenStoreTest (Join-Path $app 'build\photo-store-test-data')
+if($LASTEXITCODE -ne 0){throw 'Hidden state/outbox tests failed.'}
+
+& (Join-Path $JavaBin 'java.exe') -cp "$classes;$JsonJar" com.klownicle.familyframe.HiddenPreviewTest (Join-Path $app 'build\photo-store-test-data')
+if($LASTEXITCODE -ne 0){throw 'Shared hidden preview tests failed.'}
+
+& (Join-Path $JavaBin 'java.exe') -cp "$classes;$JsonJar" com.klownicle.familyframe.HiddenSyncTest (Join-Path $app 'build\photo-store-test-data')
+if($LASTEXITCODE -ne 0){throw 'Hidden serial-sync tests failed.'}
