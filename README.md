@@ -23,3 +23,10 @@ Factory root is used only by explicit hardware/maintenance controls and the VPN 
 
 * [Weather, location search and clock](docs/weather-and-clock.md)
 * [GitHub APK mirroring, approval and persistent notices](docs/github-releases.md)
+
+
+## Screenshots
+
+Actual on-device settings from Android 0.6.0; this screen is unchanged in 0.6.1. Private photos and connection credentials are omitted.
+
+![Display and sound settings on the physical frame](docs/images/app-display-sound.png)

@@ -2,6 +2,7 @@
 
 ## Android0.6.1/code34 / manager0.6.1 — 2026-12-07
 
+- Remove the world-map picker from the app and manager; retain location search and manual coordinates. Correct persistent update-notice help text.
 - Report hardware-derived chipset and board in on-frame Device information and administrator frame details; older clients remain compatible. The pilot identifies Rockchip RK3326.
 - Retry failed weather fetches after one minute, allow a bounded forced Check weather now, add a total ten-second fetch deadline and report useful provider error/retry details. Weather still hides on failure.
 
