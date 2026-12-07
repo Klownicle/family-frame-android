@@ -131,6 +131,7 @@ public final class MainActivity extends Activity {
         clockWorker.scheduleWithFixedDelay(()->requestTimeSync(false),10,10,TimeUnit.SECONDS);
         workers.scheduleWithFixedDelay(() -> heartbeat(), 5, 30, TimeUnit.SECONDS);
         watchConnectivity();
+        workers.execute(()->HardwareInfo.load());
         workers.scheduleWithFixedDelay(()->pollWeather(),3,60,TimeUnit.SECONDS);
         workers.scheduleWithFixedDelay(()->pollUpdateOffer(),5,60,TimeUnit.SECONDS);
         vpnRecovery=new VpnRecovery(this,()->requestSync(750));
@@ -194,17 +195,18 @@ public final class MainActivity extends Activity {
     }};
 
     private void saveOverlaySettings(Map<String,String> values){sharedSettings.save(values);refreshInfoOverlay();workers.schedule(()->{sharedSettings.sync();pollWeather();},700,TimeUnit.MILLISECONDS);}
-    private void pollWeather(){
+    private void pollWeather(){pollWeather(false);}
+    private void pollWeather(boolean refresh){
         if(sharedSettings==null||!weatherBusy.compareAndSet(false,true))return;
         try{JSONObject desired=sharedSettings.snapshot();FrameConfig active=config;int session=generation.get();
             if(!desired.optBoolean("showWeather")||!desired.optBoolean("weatherLocationSet")){weatherResponse=null;weatherStatus="";return;}
             if(!clockReady||!hasNetworkRoute){weatherResponse=null;weatherStatus="Weather unavailable: waiting for network and correct time.";return;}
             if(active==null||active.deviceToken.isEmpty()){weatherResponse=null;weatherStatus="Weather unavailable: connect this frame to its controller.";return;}
-            String key=OverlayPolicy.locationKey(desired.optDouble("weatherLatitude",0),desired.optDouble("weatherLongitude",0));JSONObject result=new FrameClient(active).json("/api/frame/weather",null,true);
+            String key=OverlayPolicy.locationKey(desired.optDouble("weatherLatitude",0),desired.optDouble("weatherLongitude",0));JSONObject result=new FrameClient(active).json("/api/frame/weather"+(refresh?"?refresh=true":""),null,true);
             if(session!=generation.get()||config==null||!active.frameId.equals(config.frameId))return;
             JSONObject latest=sharedSettings.snapshot();if(!latest.optBoolean("showWeather")||!key.equals(OverlayPolicy.locationKey(latest.optDouble("weatherLatitude",0),latest.optDouble("weatherLongitude",0)))){weatherResponse=null;weatherStatus="Checking the selected weather location...";if(latest.optBoolean("showWeather")&&!destroyed)workers.schedule(()->pollWeather(),1,TimeUnit.SECONDS);return;}
             if(!key.equals(result.optString("locationKey"))){weatherResponse=null;weatherStatus="Weather unavailable: waiting for the saved location to sync.";return;}
-            if(result.optBoolean("stale",true)||result.optJSONObject("reading")==null){weatherResponse=null;weatherStatus="Weather unavailable: the weather service could not be reached. Retrying automatically.";return;}
+            if(result.optBoolean("stale",true)||result.optJSONObject("reading")==null){weatherResponse=null;weatherStatus="Weather unavailable: "+result.optString("error","the weather service could not be reached.")+" Retrying automatically"+(result.optInt("retryAfterSeconds",0)>0?" in up to "+result.optInt("retryAfterSeconds")+" seconds.":".");return;}
             if(!OverlayPolicy.usable(java.time.Instant.parse(result.getJSONObject("reading").getString("fetchedAt")).toEpochMilli(),System.currentTimeMillis())){weatherResponse=null;weatherStatus="Weather unavailable: check the frame date and time.";return;}
             weatherFrame=active.frameId;weatherResponse=result;weatherStatus="Weather connected · refreshes about every 15 minutes.";
         }catch(Exception ignored){weatherResponse=null;weatherStatus="Weather unavailable: check network, controller connection and date/time. Retrying automatically.";}finally{weatherBusy.set(false);ui.post(()->{if(!destroyed)refreshInfoOverlay();});}
@@ -506,7 +508,7 @@ public final class MainActivity extends Activity {
             if(inventorySupported){
                 JSONObject inventory=new JSONObject();inventory.put("collectionId",inventoryCollection);JSONArray ids=new JSONArray();for(JSONObject photo:inventoryPhotos)ids.put(photo.optString("id"));inventory.put("photoIds",ids);state.put("inventory",inventory);
                 android.util.DisplayMetrics display=getResources().getDisplayMetrics();ActivityManager.MemoryInfo memory=new ActivityManager.MemoryInfo();((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(memory);
-                JSONObject device=new JSONObject();device.put("manufacturer",Build.MANUFACTURER);device.put("model",Build.MODEL);device.put("androidVersion",Build.VERSION.RELEASE);device.put("firmware",Build.DISPLAY);device.put("architecture",Build.SUPPORTED_ABIS.length==0?"unknown":Build.SUPPORTED_ABIS[0]);device.put("apiLevel",Build.VERSION.SDK_INT);device.put("screenWidth",display.widthPixels);device.put("screenHeight",display.heightPixels);device.put("densityDpi",display.densityDpi);device.put("memoryTotalBytes",memory.totalMem);state.put("device",device);
+                JSONObject device=new JSONObject();device.put("manufacturer",Build.MANUFACTURER);device.put("model",Build.MODEL);device.put("chipset",HardwareInfo.chipset());device.put("board",HardwareInfo.board());device.put("androidVersion",Build.VERSION.RELEASE);device.put("firmware",Build.DISPLAY);device.put("architecture",Build.SUPPORTED_ABIS.length==0?"unknown":Build.SUPPORTED_ABIS[0]);device.put("apiLevel",Build.VERSION.SDK_INT);device.put("screenWidth",display.widthPixels);device.put("screenHeight",display.heightPixels);device.put("densityDpi",display.densityDpi);device.put("memoryTotalBytes",memory.totalMem);state.put("device",device);
             }
             state.put("lastSyncAt",lastSync.isEmpty()?JSONObject.NULL:lastSync);state.put("currentPhotoId",currentId.isEmpty()?JSONObject.NULL:currentId);
             PhotoStore.Snapshot disk=store.snapshot(syncing.get());boolean coherent=DisplayText.coherentStorage(disk.total,disk.available,disk.photos,disk.staging);state.put("storageTotalBytes",coherent?disk.total:JSONObject.NULL);state.put("storageAvailableBytes",coherent?disk.available:JSONObject.NULL);state.put("photoBytes",coherent?disk.photos:JSONObject.NULL);state.put("photoStagingBytes",coherent?disk.staging:JSONObject.NULL);state.put("cacheBudgetBytes",disk.budget);state.put("cacheState",coherent?disk.state:"unknown");
@@ -569,7 +571,7 @@ public final class MainActivity extends Activity {
         LinearLayout body=page.body;
         if("display".equals(section))displayPage(body);
         else if("libraries".equals(section))librariesPage(body);
-        else if("geographic".equals(section)){geographicPage=new GeographicPage(this,sharedSettings.snapshot(),values->saveOverlaySettings(values),()->showSection("geographic",false),()->workers.execute(()->{sharedSettings.sync();pollWeather();}),(query,success,failure)->{FrameConfig active=config;int session=generation.get();workers.execute(()->{try{if(active==null||active.deviceToken.isEmpty())throw new IllegalStateException();JSONObject result=new FrameClient(active).json("/api/frame/locations?query="+java.net.URLEncoder.encode(query,"UTF-8"),null,true);ui.post(()->{if(!destroyed&&session==generation.get())success.accept(result);});}catch(Exception ignored){ui.post(()->{if(!destroyed&&session==generation.get())failure.accept("Location search unavailable. Check your connection, or use the map or coordinates.");});}});});body.addView(geographicPage,new LinearLayout.LayoutParams(-1,-1));refreshInfoOverlay();}
+        else if("geographic".equals(section)){geographicPage=new GeographicPage(this,sharedSettings.snapshot(),values->saveOverlaySettings(values),()->showSection("geographic",false),()->workers.execute(()->{sharedSettings.sync();pollWeather(true);}),(query,success,failure)->{FrameConfig active=config;int session=generation.get();workers.execute(()->{try{if(active==null||active.deviceToken.isEmpty())throw new IllegalStateException();JSONObject result=new FrameClient(active).json("/api/frame/locations?query="+java.net.URLEncoder.encode(query,"UTF-8"),null,true);ui.post(()->{if(!destroyed&&session==generation.get())success.accept(result);});}catch(Exception ignored){ui.post(()->{if(!destroyed&&session==generation.get())failure.accept("Location search unavailable. Check your connection, or use the map or coordinates.");});}});});body.addView(geographicPage,new LinearLayout.LayoutParams(-1,-1));refreshInfoOverlay();}
         else if("remote".equals(section))remotePage(body);
         else if("memories".equals(section))dayMixPage(body);
         else if("sleep".equals(section))sleepPage(body);
@@ -676,7 +678,7 @@ public final class MainActivity extends Activity {
         body.removeAllViews();LinearLayout tabs=row();Button device=button("Device information",()->aboutPage(body,page,false)),controls=button("Maintenance controls",()->aboutPage(body,page,true));LinearLayout.LayoutParams tab=new LinearLayout.LayoutParams(0,dp(52),1);tab.rightMargin=dp(12);tabs.addView(device,tab);tabs.addView(controls,new LinearLayout.LayoutParams(0,dp(52),1));marginAdd(body,tabs,12);
         if(!maintenance){
             LinearLayout info=card(body,"About your frame");String version="Unknown";try{android.content.pm.PackageInfo pkg=getPackageManager().getPackageInfo(getPackageName(),0);version=pkg.versionName+" ("+pkg.versionCode+")";}catch(Exception ignored){}
-            aboutRow(info,"Family Frame",version);aboutRow(info,"Hardware",Build.MANUFACTURER+" "+Build.MODEL);aboutRow(info,"Android",Build.VERSION.RELEASE+" · API "+Build.VERSION.SDK_INT);aboutRow(info,"Firmware",Build.DISPLAY);
+            aboutRow(info,"Family Frame",version);aboutRow(info,"Hardware",Build.MANUFACTURER+" "+Build.MODEL);aboutRow(info,"Chipset",HardwareInfo.chipset().isEmpty()?"Not reported":HardwareInfo.chipset());aboutRow(info,"Board",HardwareInfo.board());aboutRow(info,"Android",Build.VERSION.RELEASE+" · API "+Build.VERSION.SDK_INT);aboutRow(info,"Firmware",Build.DISPLAY);
             android.util.DisplayMetrics display=getResources().getDisplayMetrics();aboutRow(info,"Display",display.widthPixels+" × "+display.heightPixels+" · "+display.densityDpi+" dpi");ActivityManager.MemoryInfo memory=new ActivityManager.MemoryInfo();((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(memory);aboutRow(info,"Memory",DisplayText.bytes(memory.availMem)+" free / "+DisplayText.bytes(memory.totalMem));
             aboutRow(info,"Network protection",vpnRecovery==null?"Checking…":vpnRecovery.status().isEmpty()?"Expected VPN connection observed":vpnRecovery.status());
             marginAdd(body,button("Date & time settings",()->showSection("time",false)),12);
