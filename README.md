@@ -9,7 +9,7 @@
 > Read [the full usage and support disclaimer](DISCLAIMER.md). Third-party rights remain unchanged.
 
 A native, photo-only Immich-connected family frame with offline caching, touch controls,
-on-device settings and user-approved software updates. **0.7.0 / version code 35**;
+on-device settings and user-approved software updates. **0.8.0 / version code 36**;
 package `com.klownicle.familyframe`; tested on the rooted stock Android 8.1/API27 frame.
 
 The app talks to the [Family Frames manager](https://github.com/klownicle/family-frames-manager).
@@ -50,3 +50,5 @@ used under the [Unsplash License](https://unsplash.com/license). The photograph 
 material and is not covered by this project's MIT License. No endorsement is implied.
 
 * [Online-first playback, cache reuse and offline fallback](docs/online-playback.md)
+
+* [Today: current-day chronological photos and new uploads](docs/today-playback.md)
