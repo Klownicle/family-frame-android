@@ -11,16 +11,16 @@ import java.util.function.Consumer;
 /** Fixed 1280x800-friendly navigation. Only a Wi-Fi inner list may scroll. */
 final class SettingsShell extends LinearLayout {
     final LinearLayout body;
-    private static final String[] KEYS={"display","libraries","sleep","time","wifi","storage","cached","hidden","sync","connection","updates","remote","about"};
-    private static final String[] LABELS={"Display & sound","Photo libraries","Sleep schedule","Date & time","Wi-Fi","Storage","Cached Library","Hidden Images","Sync & activity","Connection","App updates","Remote support","About & controls"};
+    private static final String[] KEYS={"display","libraries","geographic","sleep","time","wifi","storage","cached","hidden","sync","connection","updates","remote","about"};
+    private static final String[] LABELS={"Display & sound","Slideshow configuration","Geographic","Sleep schedule","Date & time","Wi-Fi","Storage","Cached Library","Hidden Images","Sync & activity","Connection","App updates","Remote support","About & controls"};
     SettingsShell(Context c,String current,String frameName,Runnable photos,Consumer<String> navigate){
         super(c);setOrientation(HORIZONTAL);setBackgroundColor(FrameUi.BG);setClickable(true);setTag(current);
-        LinearLayout rail=FrameUi.column(c);rail.setBackgroundColor(FrameUi.RAIL);rail.setPadding(d(20),d(26),d(20),d(24));addView(rail,new LayoutParams(d(248),-1));
+        LinearLayout rail=FrameUi.column(c);rail.setBackgroundColor(FrameUi.RAIL);rail.setPadding(d(20),d(20),d(20),d(18));addView(rail,new LayoutParams(d(274),-1));
         TextView brand=FrameUi.text(c,"FAMILY FRAME",13,FrameUi.ACCENT);brand.setLetterSpacing(.16f);rail.addView(brand);
         TextView name=FrameUi.text(c,frameName,24,FrameUi.TEXT);name.setTypeface(null,Typeface.BOLD);name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);LayoutParams nameParams=new LayoutParams(-1,d(76));nameParams.topMargin=d(12);rail.addView(name,nameParams);
         for(int i=0;i<KEYS.length;i++){
-            final String key=KEYS[i];boolean selected=key.equals(current)||"display".equals(key)&&"memories".equals(current);
-            TextView item=FrameUi.text(c,LABELS[i],17,selected?FrameUi.BG:FrameUi.TEXT);item.setGravity(Gravity.CENTER_VERTICAL);item.setPadding(d(14),0,d(10),0);item.setMaxLines(1);item.setEllipsize(TextUtils.TruncateAt.END);item.setContentDescription(LABELS[i]);
+            final String key=KEYS[i];boolean selected=key.equals(current)||"libraries".equals(key)&&"memories".equals(current);
+            TextView item=FrameUi.text(c,LABELS[i],16,selected?FrameUi.BG:FrameUi.TEXT);item.setGravity(Gravity.CENTER_VERTICAL);item.setPadding(d(12),0,d(8),0);item.setMaxLines(1);item.setEllipsize(TextUtils.TruncateAt.END);item.setContentDescription(LABELS[i]);
             item.setSelected(selected);item.setFocusable(true);item.setBackground(FrameUi.touchBackground(c,selected?FrameUi.ACCENT:FrameUi.RAIL,12,selected));item.setOnClickListener(v->navigate.accept(key));LayoutParams itemParams=new LayoutParams(-1,d(34));itemParams.bottomMargin=d(4);rail.addView(item,itemParams);
         }
         rail.addView(new View(c),new LayoutParams(1,0,1));

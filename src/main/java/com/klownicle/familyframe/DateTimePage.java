@@ -1,27 +1,30 @@
 package com.klownicle.familyframe;
+import android.content.Context;import android.widget.*;import org.json.*;import java.text.SimpleDateFormat;import java.util.*;
 
-import android.content.Context;
-import android.widget.*;
-import java.text.SimpleDateFormat;
-import java.util.*;
-
-/** Fixed settings layout; the owner runs network/clock operations off the UI thread. */
+/** Fixed two-column clock maintenance and on-screen presentation controls. */
 final class DateTimePage extends LinearLayout {
-    interface Actions {void automatic(boolean on);void sync();void manual();void zone();}
-    private final TextView clock,zone,note;
-    private final Button sync,manual,timezone;
-    DateTimePage(Context c,boolean automatic,Actions actions){
-        super(c);setOrientation(VERTICAL);
-        TextView title=FrameUi.text(c,"Your frame's clock",21,FrameUi.TEXT);addView(title,new LayoutParams(-1,d(42)));
-        clock=FrameUi.text(c,"",32,FrameUi.TEXT);addView(clock,new LayoutParams(-1,d(64)));
-        zone=FrameUi.text(c,"",18,FrameUi.MUTED);addView(zone,new LayoutParams(-1,d(42)));
-        Switch toggle=new Switch(c);toggle.setText("Sync time when Family Frame starts");FrameUi.switchStyle(toggle);toggle.setChecked(automatic);toggle.setOnCheckedChangeListener((v,on)->actions.automatic(on));addView(toggle,new LayoutParams(-1,d(64)));
-        note=FrameUi.text(c,"",17,FrameUi.MUTED);note.setMaxLines(4);addView(note,new LayoutParams(-1,d(96)));
-        sync=FrameUi.button(c,"Sync time now",actions::sync);addView(sync,new LayoutParams(-1,d(56)));
-        manual=FrameUi.button(c,"Set date & time",actions::manual);LayoutParams manualParams=new LayoutParams(-1,d(56));manualParams.topMargin=d(12);addView(manual,manualParams);
-        timezone=FrameUi.button(c,"Time zone",actions::zone);LayoutParams zoneParams=new LayoutParams(-1,d(56));zoneParams.topMargin=d(12);addView(timezone,zoneParams);
-        TextView help=FrameUi.text(c,"Public time: NIST, then Cloudflare NTP. HTTPS Date from time.gov is a fallback when UDP is blocked. Photos continue offline if time sync is unavailable.",15,FrameUi.MUTED);help.setMaxLines(3);LayoutParams helpParams=new LayoutParams(-1,d(64));helpParams.topMargin=d(14);addView(help,helpParams);
-    }
-    void render(String timezone,String status,boolean busy){SimpleDateFormat format=new SimpleDateFormat("EEE, MMM d, yyyy  HH:mm:ss",Locale.US);format.setTimeZone(TimeZone.getTimeZone(timezone));clock.setText(format.format(new Date()));zone.setText(timezone);note.setText(status);sync.setEnabled(!busy);manual.setEnabled(!busy);this.timezone.setEnabled(!busy);}
-    private int d(int value){return FrameUi.dp(getContext(),value);}
+ interface Actions {void automatic(boolean on);void sync();void manual();void zone();void setting(String key,String value);}
+ private final TextView clock,zone,note,preview;private final Button sync,manual,timezone;private final Switch show;private final Spinner format,size,position;private final Actions actions;private JSONObject settings;private boolean updating;private int[] sizeValues;
+ DateTimePage(Context c,boolean automatic,JSONObject settings,Actions actions){super(c);this.actions=actions;this.settings=settings;setOrientation(HORIZONTAL);
+  LinearLayout left=FrameUi.card(c),right=FrameUi.card(c);LayoutParams lp=new LayoutParams(0,-1,1);lp.rightMargin=d(12);addView(left,lp);addView(right,new LayoutParams(0,-1,1));
+  left.addView(FrameUi.text(c,"Your frame's clock",21,FrameUi.TEXT));clock=FrameUi.text(c,"",26,FrameUi.TEXT);left.addView(clock,new LayoutParams(-1,d(86)));zone=FrameUi.text(c,"",16,FrameUi.MUTED);left.addView(zone,new LayoutParams(-1,d(40)));
+  Switch toggle=new Switch(c);toggle.setText("Sync time at app startup");FrameUi.switchStyle(toggle);toggle.setChecked(automatic);toggle.setOnCheckedChangeListener((v,on)->actions.automatic(on));left.addView(toggle,new LayoutParams(-1,d(58)));
+  note=FrameUi.text(c,"",16,FrameUi.MUTED);note.setMaxLines(4);left.addView(note,new LayoutParams(-1,d(96)));
+  sync=FrameUi.button(c,"Sync time now",actions::sync);left.addView(sync,new LayoutParams(-1,d(54)));manual=FrameUi.button(c,"Set date & time",actions::manual);add(left,manual);timezone=FrameUi.button(c,"Time zone",actions::zone);add(left,timezone);
+  TextView help=FrameUi.text(c,"Public time uses Cloudflare / NIST NTP, then normally validated time.gov HTTPS. Photos continue offline.",14,FrameUi.MUTED);help.setMaxLines(4);add(left,help);
+  right.addView(FrameUi.text(c,"On-screen date & time",21,FrameUi.TEXT));show=new Switch(c);show.setText("Show Date & Time on Screen");FrameUi.switchStyle(show);show.setTextSize(16);right.addView(show,new LayoutParams(-1,d(68)));show.setOnCheckedChangeListener((v,on)->changed("showClock",Boolean.toString(on)));
+  right.addView(FrameUi.text(c,"Format",17,FrameUi.MUTED));format=new Spinner(c);format.setAdapter(new ArrayAdapter<>(c,android.R.layout.simple_spinner_dropdown_item,OverlayPolicy.FORMAT_NAMES));right.addView(format,new LayoutParams(-1,d(58)));
+  right.addView(FrameUi.text(c,"Position",17,FrameUi.MUTED));position=new Spinner(c);position.setAdapter(new ArrayAdapter<>(c,android.R.layout.simple_spinner_dropdown_item,new String[]{"Left","Right"}));right.addView(position,new LayoutParams(-1,d(54)));
+  right.addView(FrameUi.text(c,"Text size",17,FrameUi.MUTED));size=new Spinner(c);right.addView(size,new LayoutParams(-1,d(58)));
+  preview=FrameUi.text(c,"",24,FrameUi.TEXT);preview.setMaxLines(5);add(right,preview);TextView caption=FrameUi.text(c,"Uses the frame's current date and selected time zone. Choose left or right. Same-side widgets stack smaller above larger and moves above captions/controls when needed.",15,FrameUi.MUTED);caption.setMaxLines(5);add(right,caption);
+  shared(settings);format.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onNothingSelected(AdapterView<?> p){}public void onItemSelected(AdapterView<?> p,android.view.View v,int at,long id){if(!OverlayPolicy.FORMATS[at].equals(DateTimePage.this.settings.optString("clockFormat","full-12")))changed("clockFormat",OverlayPolicy.FORMATS[at]);}});
+  position.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onNothingSelected(AdapterView<?> p){}public void onItemSelected(AdapterView<?> p,android.view.View v,int at,long id){if(updating||position.getSelectedItemPosition()!=at)return;String value=at==0?"left":"right";if(!value.equals(DateTimePage.this.settings.optString("clockPosition","left")))changed("clockPosition",value);}});
+  size.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onNothingSelected(AdapterView<?> p){}public void onItemSelected(AdapterView<?> p,android.view.View v,int at,long id){if(updating||at<0||at>=sizeValues.length||size.getSelectedItemPosition()!=at)return;int value=sizeValues[at];if(value!=DateTimePage.this.settings.optInt("clockTextSize",26))changed("clockTextSize",Integer.toString(value));}});
+ }
+ private void changed(String key,String value){if(updating)return;try{settings.put(key,OverlayPolicy.value(key,value));}catch(Exception ignored){}actions.setting(key,value);refreshPreview();}
+ void shared(JSONObject next){updating=true;settings=next;show.setChecked(next.optBoolean("showClock"));position.setSelection(next.optString("clockPosition","left").equals("right")?1:0);int at=Arrays.asList(OverlayPolicy.FORMATS).indexOf(next.optString("clockFormat","full-12"));format.setSelection(Math.max(0,at));int actual=next.optInt("clockTextSize",26);int[] values=OverlayPolicy.sizes(actual,new int[]{14,16,26,34,42,48});if(!Arrays.equals(sizeValues,values)){sizeValues=values;String[] labels=new String[values.length];for(int i=0;i<values.length;i++)labels[i]=Integer.toString(values[i]);size.setAdapter(new ArrayAdapter<>(getContext(),android.R.layout.simple_spinner_dropdown_item,labels));}size.setSelection(Arrays.binarySearch(sizeValues,actual));updating=false;refreshPreview();}
+ private void refreshPreview(){preview.setTextSize(Math.min(34,settings.optInt("clockTextSize",26)));String value=OverlayPolicy.clock(settings.optString("clockFormat","full-12"),settings.optString("timezone","America/New_York"),System.currentTimeMillis());InfoOverlay.clockText(preview,value);}
+ void render(String timezone,String status,boolean busy){SimpleDateFormat f=new SimpleDateFormat("EEE, MMM d, yyyy\nHH:mm",Locale.US);f.setTimeZone(TimeZone.getTimeZone(timezone));String current=f.format(new Date());if(!current.contentEquals(clock.getText()))clock.setText(current);if(!timezone.contentEquals(zone.getText()))zone.setText(timezone);if(!status.contentEquals(note.getText()))note.setText(status);sync.setEnabled(!busy);manual.setEnabled(!busy);this.timezone.setEnabled(!busy);refreshPreview();}
+ private void add(LinearLayout parent,android.view.View view){LayoutParams p=new LayoutParams(-1,-2);p.topMargin=d(12);parent.addView(view,p);}
+ private int d(int n){return FrameUi.dp(getContext(),n);}
 }
