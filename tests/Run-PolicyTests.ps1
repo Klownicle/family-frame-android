@@ -11,6 +11,8 @@ $classes = Join-Path $app 'build\policy-tests'
 $android = Join-Path $SdkRoot "platforms\$CompilePlatform\android.jar"
 [void](New-Item -ItemType Directory -Path $classes -Force)
 $sources = @(
+    (Join-Path $app 'src\main\java\com\klownicle\familyframe\OverlayPolicy.java'),
+    (Join-Path $app 'tests\OverlayPolicyTest.java'),
     (Join-Path $app 'src\main\java\com\klownicle\familyframe\ClockRecovery.java'),
     (Join-Path $app 'tests\RecoveryPolicyTest.java'),
     (Join-Path $app 'src\main\java\com\klownicle\familyframe\DayPlayback.java'),
@@ -119,3 +121,5 @@ if ($LASTEXITCODE -ne 0) { throw 'Clock and endpoint alias policy tests failed.'
 
 & (Join-Path $JavaBin 'java.exe') -cp "$classes;$android" com.klownicle.familyframe.DayPlaybackTest
 if($LASTEXITCODE -ne 0){throw 'Adaptive date mixing failed.'}
+& (Join-Path $JavaBin 'java.exe') -cp "$classes;$android" com.klownicle.familyframe.OverlayPolicyTest
+if($LASTEXITCODE -ne 0){throw 'Clock/weather presentation policies failed.'}
