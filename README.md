@@ -1,5 +1,13 @@
 # Family Frame for Android
 
+> **Personal AI-created project — no warranty or support.** Project-specific code and
+> documentation were created entirely with AI for the owner's personal use. Free to use
+> under the [MIT License](LICENSE). Software and instructions are provided **as is**;
+> correctness, completeness, functionality, compatibility and security are not guaranteed.
+> There is no obligation to provide assistance, maintenance, fixes or updates. Use at your
+> own risk; warranty and liability limitations apply to the extent permitted by law.
+> Read [the full usage and support disclaimer](DISCLAIMER.md). Third-party rights remain unchanged.
+
 A native, photo-only Immich-connected family frame with offline caching, touch controls,
 on-device settings and user-approved software updates. **0.6.1 / version code 34**;
 package `com.klownicle.familyframe`; tested on the rooted stock Android 8.1/API27 frame.
@@ -27,6 +35,16 @@ Factory root is used only by explicit hardware/maintenance controls and the VPN 
 
 ## Screenshots
 
-Actual on-device settings from Android 0.6.0; this screen is unchanged in 0.6.1. Private photos and connection credentials are omitted.
+Actual Android 0.6.1 on the pilot frame. A temporary public scenic image and generic
+**User's Library** label were used; the existing private configuration and 500-photo cache
+were restored afterward. The controls-hidden and touched views use the same image.
+
+![Slideshow with touch controls hidden](docs/images/app-slideshow.png)
+
+![Slideshow after tapping to show controls](docs/images/app-slideshow-controls.png)
 
 ![Display and sound settings on the physical frame](docs/images/app-display-sound.png)
+
+Scenic photograph: [David McLenachan on Unsplash](https://unsplash.com/photos/K8IlloSJ4fI),
+used under the [Unsplash License](https://unsplash.com/license). The photograph is third-party
+material and is not covered by this project's MIT License. No endorsement is implied.
