@@ -4,8 +4,10 @@ import java.nio.file.*;
 /** Deterministic local bytes and a race hook; no sockets or real requests. */
 final class FrameClient {
     byte[] bytes={1,15};boolean fail;Runnable duringDownload;
-    int status,posts;Runnable duringJson;
+    int status,posts,downloads;Runnable duringJson;
+    interface Reply {org.json.JSONObject get(String path,org.json.JSONObject body)throws Exception;}
+    Reply reply;
     static final class HttpFailure extends IOException {final int status;HttpFailure(int status){this.status=status;}}
-    org.json.JSONObject json(String path,org.json.JSONObject body,boolean auth)throws Exception{posts++;if(duringJson!=null)duringJson.run();if(status!=0)throw new HttpFailure(status);return new org.json.JSONObject().put("collectionId",body.getString("collectionId")).put("photoId",body.getString("photoId")).put("hidden",body.getBoolean("hidden")).put("hiddenVersion",posts);}
-    void download(String path,File destination,long limit,boolean image)throws Exception{if(duringDownload!=null)duringDownload.run();if(fail)throw new IOException("Synthetic failure");Files.write(destination.toPath(),bytes);}
+    org.json.JSONObject json(String path,org.json.JSONObject body,boolean auth)throws Exception{posts++;if(duringJson!=null)duringJson.run();if(status!=0)throw new HttpFailure(status);if(reply!=null)return reply.get(path,body);return new org.json.JSONObject().put("collectionId",body.getString("collectionId")).put("photoId",body.getString("photoId")).put("hidden",body.getBoolean("hidden")).put("hiddenVersion",posts);}
+    void download(String path,File destination,long limit,boolean image)throws Exception{downloads++;if(duringDownload!=null)duringDownload.run();if(fail)throw new IOException("Synthetic failure");Files.write(destination.toPath(),bytes);}
 }
