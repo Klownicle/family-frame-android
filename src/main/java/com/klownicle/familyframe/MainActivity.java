@@ -62,6 +62,11 @@ public final class MainActivity extends Activity {
     private volatile boolean hasNetworkRoute;
     private volatile FrameConfig config;
     private PhotoStore store;
+    private OnlinePlayback onlinePlayback;
+    private final AtomicBoolean onlineBusy=new AtomicBoolean();
+    private long onlineRetryAt;
+    private boolean onlineSelectionPending;
+    private String playbackMode="offline";
     private HiddenStore hidden;
     private HiddenGalleryPage hiddenGallery;
     private SyncPage syncPage;
@@ -113,6 +118,7 @@ public final class MainActivity extends Activity {
         }
         try{hidden=HiddenStore.open(this);if(config!=null&&!config.frameId.isEmpty()){hidden.bindFrame(config.frameId);if(config.frameId.equals(store.manifest().optString("frameId"))&&store.manifest().has("collectionId")){hidden.bind(config.frameId,store.collectionId());hidden.snapshot(store.manifest().optJSONObject("hiddenState"));}}applyHidden();}catch(Exception failure){hidden=null;Set<String> blocked=new HashSet<>(photoIds(store.all()));store.setHidden(blocked,Collections.emptyMap());syncError="Hidden preferences need owner attention.";}
         store.setBudget(effectiveCacheBudget());
+        onlinePlayback=new OnlinePlayback(this,store);
         sharedSettings=new SharedSettingSync(preferences,store,sessionLock,()->config,()->generation.get(),()->{
             store.setBudget(effectiveCacheBudget());ui.post(()->{if(destroyed)return;applyDisplaySettings();picture.fill("cover".equals(effectiveString("fit","cover")));resetDeadline();updateSleep();if(renderedPhoto!=null)updateDetails(renderedPhoto);settingsRefreshPending=true;});pollWeather();
         });
@@ -189,6 +195,7 @@ public final class MainActivity extends Activity {
         if (destroyed) return;
         if(settingsRefreshPending&&!settingsTouching&&(geographicPage==null||!geographicPage.editing())){settingsRefreshPending=false;if(dateTimePage!=null)dateTimePage.shared(sharedSettings.snapshot());if(settingsPage!=null&&Arrays.asList("display","libraries","geographic","sleep","storage","memories").contains(settingsPage.getTag()))showSection((String)settingsPage.getTag(),false);}
         updateSleep();
+        prefetchOnline();
         if (!sleeping && !paused && !setupOpen && !hideDialogOpen && !slideshowTouch.held() && !picture.interacting() && settingsPage==null && SystemClock.elapsedRealtime() >= nextPhotoAt) showPhoto(1);
         if (!remoteSessionActive && !setupOpen && !hideDialogOpen && slideshowTouch.mayHide(SystemClock.elapsedRealtime(),controlsUntil)) hideControls();
         refreshStatus();refreshInfoOverlay();maybeStartup();ui.postDelayed(this, 1000);
@@ -264,30 +271,48 @@ public final class MainActivity extends Activity {
     private boolean photoInputReady(){return resumed&&hasWindowFocus()&&!destroyed&&settingsPage==null&&!setupOpen&&!sleeping&&!hideDialogOpen&&renderedPhoto!=null&&store.active()&&renderedCollection.equals(store.collectionId())&&store.contains(renderedId);}
     private boolean overOverlay(View view,float x,float y){return view!=null&&view.getVisibility()==View.VISIBLE&&x>=view.getLeft()+view.getTranslationX()&&x<view.getRight()+view.getTranslationX()&&y>=view.getTop()+view.getTranslationY()&&y<view.getBottom()+view.getTranslationY();}
 
+    private boolean onlineAllowed(){return onlinePlayback!=null&&onlinePlayback.enabled()&&onlinePlayback.total()>0&&hasNetworkRoute&&clockReady&&config!=null&&!config.deviceToken.isEmpty();}
+    private Set<String> disabledSources(){Set<String> disabled=new HashSet<>();for(Map.Entry<String,?> entry:preferences.getAll().entrySet())if(entry.getKey().startsWith("libraryDisabled_")&&Boolean.TRUE.equals(entry.getValue()))disabled.add(entry.getKey().substring("libraryDisabled_".length()));return disabled;}
+    private void prefetchOnline(){prefetchOnline(false);}
+    private void prefetchOnline(boolean interactive){
+        if(destroyed||(!interactive&&paused)||sleeping||settingsPage!=null||setupOpen||hideDialogOpen||!resumed||!onlineAllowed()||SystemClock.elapsedRealtime()<onlineRetryAt||onlinePlayback.hasReady()||!onlineBusy.compareAndSet(false,true))return;
+        FrameConfig active=config;int session=generation.get();String keep=currentId;Set<String> disabled=disabledSources();
+        workers.execute(()->{boolean success=false;try{onlinePlayback.prepare(new FrameClient(active),keep,disabled,SystemClock.elapsedRealtime());success=onlinePlayback.hasReady();}catch(Exception ignored){}final boolean done=success;
+            ui.post(()->{onlineBusy.set(false);if(destroyed||session!=generation.get())return;onlineRetryAt=done?0:SystemClock.elapsedRealtime()+15000;
+                if(onlineSelectionPending&&settingsPage==null&&!sleeping&&!setupOpen&&!hideDialogOpen){onlineSelectionPending=false;showPhoto(1);}
+            });});
+    }
+    private void rememberSelection(JSONObject chosen,int direction){
+        String id=chosen.optString("id");if(!currentId.isEmpty()&&!currentId.equals(id)){Deque<String> remember=direction<0?forwardPhotos:previousPhotos;remember.addLast(currentId);while(remember.size()>200)remember.removeFirst();}
+        playbackMode=chosen.has("_onlineScope")?"online":"offline";renderPhoto(chosen);
+    }
     private void showPhoto(int direction) {
-        resetDeadline(false); List<JSONObject> available=store.playbackAvailable();
-        if (available.isEmpty()) {
-            previousPhotos.clear();forwardPhotos.clear();
-            currentId=""; renderGate.next();clearPhoto();
-            empty.setVisibility(View.VISIBLE); details.setText("");
+        resetDeadline(false);renderGate.begin(renderedId,previousPhotos,forwardPhotos);
+        Deque<String> history=direction<0?previousPhotos:forwardPhotos;
+        while(!history.isEmpty()){
+            String id=history.removeLast();JSONObject cached=store.availablePhoto(id);
+            if(cached!=null){rememberSelection(cached,direction);return;}
+            JSONObject old=onlineAllowed()?onlinePlayback.remembered(id):null;
+            if(old!=null&&!disabledSources().contains(old.optString("sourceId"))&&store.visible(id)&&!onlineBusy.get()){
+                onlineBusy.set(true);FrameConfig active=config;int session=generation.get();String keep=currentId;long request=renderGate.next();
+                workers.execute(()->{JSONObject restored=null;try{restored=onlinePlayback.loadHistory(new FrameClient(active),old,keep);}catch(Exception ignored){}final JSONObject result=restored;
+                    ui.post(()->{onlineBusy.set(false);if(destroyed||session!=generation.get()||!renderGate.current(request))return;if(result!=null&&store.canDisplay(result)&&!disabledSources().contains(result.optString("sourceId"))){rememberSelection(result,direction);}else{onlineRetryAt=SystemClock.elapsedRealtime()+15000;showPhoto(direction);}});});return;
+            }
+        }
+        if(direction>0&&onlineAllowed()){
+            try{JSONObject next=onlinePlayback.take(SystemClock.elapsedRealtime());if(next!=null&&!disabledSources().contains(next.optString("sourceId"))&&store.visible(next.optString("id"))){rememberSelection(next,direction);return;}}catch(Exception ignored){onlineRetryAt=SystemClock.elapsedRealtime()+15000;}
+            if(SystemClock.elapsedRealtime()>=onlineRetryAt){onlineSelectionPending=true;prefetchOnline(true);if(onlineBusy.get())return;onlineSelectionPending=false;}
+        }
+        List<JSONObject> available=store.playbackAvailable();
+        if(available.isEmpty()){
+            previousPhotos.clear();forwardPhotos.clear();currentId="";renderGate.next();clearPhoto();empty.setVisibility(View.VISIBLE);details.setText("");
             emptyTitle.setText(hidden==null?"Hidden preferences need attention.":config==null?"A little closer to home.":"Your photos will appear here.");
-            emptyNote.setText(config==null?"Set up your frame to start receiving photos.":"Share an album or photos to this frame from your management page."); return;
+            emptyNote.setText(config==null?"Set up your frame to start receiving photos.":"Share an album or photos to this frame from your management page.");return;
         }
-        renderGate.begin(renderedId,previousPhotos,forwardPhotos);
-        String order=settings().optString("order","shuffle");
-        if ("chronological".equals(order)) Collections.sort(available,(a,b)->a.optString("takenAt").compareTo(b.optString("takenAt")));
-        int at=-1; for(int i=0;i<available.size();i++)if(currentId.equals(available.get(i).optString("id"))){at=i;break;}
-        int target=-1; Deque<String> history=direction<0?previousPhotos:forwardPhotos;
-        while(!history.isEmpty()&&target<0){String candidate=history.removeLast();for(int i=0;i<available.size();i++)if(candidate.equals(available.get(i).optString("id"))){target=i;break;}}
-        if(target<0&&direction>0&&"chronological".equals(order)){
-            String fresh=newPhotos.take(store.collectionId(),new HashSet<>(photoIds(available)),currentId);
-            if(fresh!=null)for(int i=0;i<available.size();i++)if(fresh.equals(available.get(i).optString("id"))){target=i;break;}
-        }
-        if(target<0) {
-            target="on-this-day".equals(order)?DayPlayback.next(random,matchingToday(available),at,settings().optInt("onThisDayWeightPercent",50)):PlaybackChoice.next(random,available.size(),at,!"chronological".equals(order),direction);
-        }
-        if(at>=0&&target!=at){Deque<String> remember=direction<0?forwardPhotos:previousPhotos;remember.addLast(currentId);while(remember.size()>200)remember.removeFirst();}
-        renderPhoto(available.get(target));
+        String order=settings().optString("order","shuffle");if("chronological".equals(order))Collections.sort(available,(a,b)->a.optString("takenAt").compareTo(b.optString("takenAt")));
+        int at=-1;for(int i=0;i<available.size();i++)if(currentId.equals(available.get(i).optString("id"))){at=i;break;}
+        int target="on-this-day".equals(order)?DayPlayback.next(random,matchingToday(available),at,settings().optInt("onThisDayWeightPercent",50)):PlaybackChoice.next(random,available.size(),at,!"chronological".equals(order),direction);
+        rememberSelection(available.get(target),direction);
     }
 
     /** Decode selection separately so a revision race can retry the same photo without advancing history/timing. */
@@ -304,7 +329,7 @@ public final class MainActivity extends Activity {
             } catch(Exception ignored) { }
             final Bitmap ready=decoded;final boolean hadLease=acquired;
             ui.post(()->{
-                if(destroyed || !renderGate.current(request) || !store.active() || !cacheEpoch.equals(store.generation()) || !collection.equals(store.collectionId()) || !store.contains(id)){if(ready!=null)ready.recycle();return;}
+                if(destroyed || !renderGate.current(request) || !store.active() || !cacheEpoch.equals(store.generation()) || !collection.equals(store.collectionId()) || !store.contains(id)||disabledSources().contains(chosen.optString("sourceId"))){if(ready!=null)ready.recycle();return;}
                 if(!hadLease||!store.canDisplay(chosen)){
                     if(ready!=null)ready.recycle();JSONObject latest=store.availablePhoto(id);
                     if(latest!=null)renderPhoto(latest);
@@ -339,7 +364,7 @@ public final class MainActivity extends Activity {
         details.setText(android.text.TextUtils.join("  ·  ",parts));details.setVisibility(controls.getVisibility()==View.VISIBLE&&!parts.isEmpty()?View.VISIBLE:View.GONE);
     }
 
-    private void applyHidden(){if(hidden!=null){Set<String> ids=new HashSet<>(hidden.ids());for(JSONObject photo:store.all()){String source=photo.optString("sourceId","");if(!source.isEmpty()&&preferences.getBoolean("libraryDisabled_"+source,false))ids.add(photo.optString("id"));}store.setHidden(ids,hidden.previews());}}
+    private void applyHidden(){if(hidden!=null){Set<String> ids=new HashSet<>(hidden.ids());for(JSONObject photo:store.knownPhotos()){String source=photo.optString("sourceId","");if(!source.isEmpty()&&preferences.getBoolean("libraryDisabled_"+source,false))ids.add(photo.optString("id"));}store.setHidden(ids,hidden.previews());}}
     private void flushLibraryChoices(FrameClient client)throws Exception{
         if(preferences.contains("pendingDayWeight")){int selected=preferences.getInt("pendingDayWeight",50);client.json("/api/frame/day-mix",new JSONObject().put("weightPercent",selected),true);synchronized(sessionLock){if(preferences.getInt("pendingDayWeight",-1)==selected)preferences.edit().remove("pendingDayWeight").commit();}}
         if(preferences.contains("pendingDayBufferSize")){int selected=preferences.getInt("pendingDayBufferSize",24);client.json("/api/frame/day-buffer",new JSONObject().put("photos",selected),true);synchronized(sessionLock){if(preferences.getInt("pendingDayBufferSize",-1)==selected)preferences.edit().remove("pendingDayBufferSize").commit();}}
@@ -426,7 +451,7 @@ public final class MainActivity extends Activity {
         int session=generation.get();long requestStarted=SystemClock.elapsedRealtime();
         PhotoStore.Progress initial=store.progress();SyncProgress.Scope progressScope=progressScope(initial);long pass=syncProgress.begin(progressScope,progressCounts(initial));
         try {
-            FrameClient client=new FrameClient(active);flushLibraryChoices(client);HiddenSync.flush(hidden,client,active.frameId,store.collectionId(),()->!destroyed&&store.active()&&session==generation.get());syncProgress.phase(pass,SyncProgress.Action.MANIFEST);JSONObject incoming=client.json("/api/frame/manifest?protocol=2",null,true);
+            FrameClient client=new FrameClient(active);flushLibraryChoices(client);HiddenSync.flush(hidden,client,active.frameId,store.collectionId(),()->!destroyed&&store.active()&&session==generation.get());syncProgress.phase(pass,SyncProgress.Action.MANIFEST);JSONObject incoming=client.json("/api/frame/manifest?protocol=3&online="+Uri.encode(store.onlineIds()),null,true);
             String incomingIdentity=incoming.getString("frameId");
             if(!active.frameId.isEmpty()&&!active.frameId.equals(incomingIdentity))throw new IOException("The server returned a different frame identity.");
             final boolean collectionChanged=!store.collectionId().equals(incoming.optString("collectionId","legacy"));
@@ -464,7 +489,7 @@ public final class MainActivity extends Activity {
             int failedPhotos=0;boolean storageFull=false;
             List<JSONObject> assigned=store.work(SystemClock.elapsedRealtime());SyncBatch batch=new SyncBatch(assigned.size(),0,SystemClock.elapsedRealtime(),15000);int index;
             while((index=batch.next(SystemClock.elapsedRealtime()))>=0) {
-                if(settingsPage!=null&&!manualPass)break;
+                if((settingsPage!=null&&!manualPass)||onlineBusy.get())break;
                 syncCursor=batch.cursor();JSONObject photo=assigned.get(index);
                 if(session!=generation.get()||destroyed||Thread.currentThread().isInterrupted())return;
                 try {
@@ -504,7 +529,7 @@ public final class MainActivity extends Activity {
         try {
             JSONObject state=new JSONObject(); state.put("uptimeSeconds",SystemClock.elapsedRealtime()/1000);
             android.content.pm.PackageInfo pkg=getPackageManager().getPackageInfo(getPackageName(),0);
-            state.put("appVersion",pkg.versionName);state.put("versionCode",pkg.versionCode);List<JSONObject> cachedPhotos,inventoryPhotos;String inventoryCollection;boolean inventorySupported;synchronized(sessionLock){cachedPhotos=store.available();inventoryPhotos=store.cachedAll();inventoryCollection=store.collectionId();inventorySupported=store.manifest().optInt("protocolVersion",1)>=2;}state.put("cachedPhotos",cachedPhotos.size());
+            state.put("appVersion",pkg.versionName);state.put("versionCode",pkg.versionCode);List<JSONObject> cachedPhotos,inventoryPhotos;String inventoryCollection;boolean inventorySupported;synchronized(sessionLock){cachedPhotos=store.available();inventoryPhotos=store.inventoryPhotos();inventoryCollection=store.collectionId();inventorySupported=store.manifest().optInt("protocolVersion",1)>=2;}state.put("cachedPhotos",cachedPhotos.size());state.put("playbackMode",playbackMode);state.put("playbackTotal",onlinePlayback.total());
             if(inventorySupported){
                 JSONObject inventory=new JSONObject();inventory.put("collectionId",inventoryCollection);JSONArray ids=new JSONArray();for(JSONObject photo:inventoryPhotos)ids.put(photo.optString("id"));inventory.put("photoIds",ids);state.put("inventory",inventory);
                 android.util.DisplayMetrics display=getResources().getDisplayMetrics();ActivityManager.MemoryInfo memory=new ActivityManager.MemoryInfo();((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(memory);
@@ -554,7 +579,7 @@ public final class MainActivity extends Activity {
         boolean online=lastContact>0&&lastContact>=lastServerFailure&&SystemClock.elapsedRealtime()-lastContact<90000;
         String protection=vpnRecovery==null?"":vpnRecovery.status();
         SyncProgress.Snapshot status=syncProgress.snapshot();String progress=status.planned?"Syncing photos · "+status.playable+" of "+status.eligible+" saved":"Checking shared photos…";
-        String text=config==null?"Not connected":!protection.isEmpty()?protection:syncing.get()?progress:online?"Server connected · "+status.playable+" photos":hasNetworkRoute?"Server unavailable · saved photos":"Offline · saved photos";
+        String text=config==null?"Not connected":!protection.isEmpty()?protection:syncing.get()?progress:online?("online".equals(playbackMode)?"Online library · "+onlinePlayback.total()+" photos":"Server connected · saved photos"):hasNetworkRoute?"Server unavailable · saved photos":"Offline · saved photos";
         if(!text.contentEquals(badge.getText()))badge.setText(text);
         badge.setTextColor(online?MINT:MUTED);
         if(syncPage!=null)syncPage.render(status,online,hasNetworkRoute,lastSync);
