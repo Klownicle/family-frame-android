@@ -1,7 +1,7 @@
 # Family Frame for Android
 
 A native, photo-only Immich-connected family frame with offline caching, touch controls,
-on-device settings and user-approved software updates. **0.1.20 / version code 21**;
+on-device settings and user-approved software updates. **0.2.3 / version code 26**;
 package `com.klownicle.familyframe`; tested on the rooted stock Android 8.1/API27 frame.
 
 The app talks to the [Family Frames manager](https://github.com/klownicle/family-frames-manager).
@@ -18,3 +18,5 @@ independent assignments and source scope. No repeated login is needed during nor
 
 No videos, arbitrary remote commands, network ADB or unattended APK installs are provided.
 Factory root is used only by explicit hardware/maintenance controls and the VPN guardian.
+
+* [Multiple libraries, Camera uploads, remote support and current management behavior](docs/multiple-libraries-and-management.md)
