@@ -10,8 +10,9 @@ $app=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $classes=Join-Path $app 'build\photo-store-tests'
 [void](New-Item -ItemType Directory -Path $classes -Force)
 $sources=@(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'host') -Filter '*.java' -Recurse -File | ForEach-Object FullName)
-foreach($name in @('PhotoStore','PhotoIdentity','CachePolicy','CacheLeases','CacheLiveFiles','StorageGate','HiddenStore','HiddenSync','OnlinePlayback','DayPlayback')){$sources+=Join-Path $app "src\main\java\com\klownicle\familyframe\$name.java"}
+foreach($name in @('PhotoStore','PhotoIdentity','CachePolicy','CacheLeases','CacheLiveFiles','StorageGate','HiddenStore','HiddenSync','OnlinePlayback','DayPlayback','TodayPlayback')){$sources+=Join-Path $app "src\main\java\com\klownicle\familyframe\$name.java"}
 $sources+=Join-Path $PSScriptRoot 'OnlinePlaybackTest.java'
+$sources+=Join-Path $PSScriptRoot 'TodayPlaybackTest.java'
 $sources+=Join-Path $PSScriptRoot 'PhotoStoreRevisionTest.java'
 $sources+=Join-Path $PSScriptRoot 'DayBufferTest.java'
 $sources+=Join-Path $PSScriptRoot 'HiddenStoreTest.java'
@@ -35,3 +36,5 @@ if($LASTEXITCODE -ne 0){throw 'Hidden serial-sync tests failed.'}
 if($LASTEXITCODE -ne 0){throw 'Day buffer cache preservation tests failed.'}
 & (Join-Path $JavaBin 'java.exe') -cp "$classes;$JsonJar" com.klownicle.familyframe.OnlinePlaybackTest
 if($LASTEXITCODE -ne 0){throw 'Online-first playback lifecycle tests failed.'}
+& (Join-Path $JavaBin 'java.exe') -cp "$classes;$JsonJar" com.klownicle.familyframe.TodayPlaybackTest
+if($LASTEXITCODE -ne 0){throw 'Today playback lifecycle tests failed.'}
