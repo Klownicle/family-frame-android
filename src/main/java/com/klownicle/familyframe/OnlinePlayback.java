@@ -27,9 +27,9 @@ final class OnlinePlayback {
         if(!scope.equals(cursors.optString("scope"))){cursors=new JSONObject().put("scope",scope);}
     }
     private String sequenceRevision(){JSONObject p=store.manifest().optJSONObject("playback");return p==null?"":p.optString("sequenceRevision");}
-    synchronized boolean enabled(){return !store.onlineScope().isEmpty()&&TodayPlayback.currentWindow(store.manifest(),System.currentTimeMillis());}
+    synchronized boolean enabled(){return !store.onlineScope().isEmpty()&&TodayPlayback.currentWindow(store.manifest(),System.currentTimeMillis())&&LibraryRotation.currentWindow(store.manifest(),System.currentTimeMillis());}
     synchronized int total(){JSONObject p=store.manifest().optJSONObject("playback");return p==null?0:p.optInt("total",0);}
-    synchronized boolean hasReady(){return ready!=null&&scope.equals(store.onlineScope())&&store.hasCurrent(ready)&&TodayPlayback.allows(ready,store.manifest().optJSONObject("settings"),System.currentTimeMillis())&&TodayPlayback.currentWindow(store.manifest(),System.currentTimeMillis())&&!(TodayPlayback.selected(store.manifest().optJSONObject("settings"))&&(readyTotal!=total()||!readyRevision.equals(sequenceRevision())));}
+    synchronized boolean hasReady(){return ready!=null&&scope.equals(store.onlineScope())&&store.hasCurrent(ready)&&LibraryRotation.allows(ready,store.manifest(),store.manifest().optJSONObject("settings"),Collections.emptySet(),System.currentTimeMillis())&&TodayPlayback.allows(ready,store.manifest().optJSONObject("settings"),System.currentTimeMillis())&&TodayPlayback.currentWindow(store.manifest(),System.currentTimeMillis())&&LibraryRotation.currentWindow(store.manifest(),System.currentTimeMillis())&&!(TodayPlayback.selected(store.manifest().optJSONObject("settings"))&&(readyTotal!=total()||!readyRevision.equals(sequenceRevision())));}
     synchronized JSONObject remembered(String id){return scope.equals(store.onlineScope())?history.get(id):null;}
     synchronized JSONObject take(long now)throws Exception{
         bind();if(!hasReady()||now-readyAt>120000){ready=null;return null;}
@@ -55,7 +55,7 @@ final class OnlinePlayback {
             if(!selectedScope.equals(response.optString("scope"))||!collection.equals(response.optString("collectionId")))throw new IOException("Playback collection changed.");
             photo=response.optJSONObject("photo");
             if(photo==null){if(!response.optBoolean("exhausted"))throw new IOException("Invalid playback response.");cursor=new JSONObject().put("seed",UUID.randomUUID().toString().replace("-","")).put("after","").put("previous",current);continue;}
-            if(disabledSources.contains(photo.optString("sourceId"))||!store.visible(photo.optString("id"))||!TodayPlayback.allows(photo,store.manifest().optJSONObject("settings"),System.currentTimeMillis())){cursor.put("after",photo.optString("id"));photo=null;continue;}
+            if(disabledSources.contains(photo.optString("sourceId"))||!store.visible(photo.optString("id"))||!TodayPlayback.allows(photo,store.manifest().optJSONObject("settings"),System.currentTimeMillis())||!LibraryRotation.allows(photo,store.manifest(),store.manifest().optJSONObject("settings"),disabledSources,System.currentTimeMillis())){cursor.put("after",photo.optString("id"));photo=null;continue;}
             break;
         }
         if(photo==null)throw new IOException("No playable online photo is available yet.");

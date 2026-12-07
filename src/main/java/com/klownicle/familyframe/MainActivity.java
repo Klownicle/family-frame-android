@@ -196,7 +196,7 @@ public final class MainActivity extends Activity {
         if (destroyed) return;
         if(settingsRefreshPending&&!settingsTouching&&(geographicPage==null||!geographicPage.editing())){settingsRefreshPending=false;if(dateTimePage!=null)dateTimePage.shared(sharedSettings.snapshot());if(settingsPage!=null&&Arrays.asList("display","libraries","geographic","sleep","storage","memories").contains(settingsPage.getTag()))showSection((String)settingsPage.getTag(),false);}
         updateSleep();
-        if(TodayPlayback.selected(settings())&&renderedPhoto!=null&&!TodayPlayback.allows(renderedPhoto,settings(),System.currentTimeMillis())){renderGate.next();clearPhoto();currentId="";previousPhotos.clear();forwardPhotos.clear();nextPhotoAt=0;requestSync(0);}
+        if(renderedPhoto!=null&&!playbackAllows(renderedPhoto)){renderGate.next();clearPhoto();currentId="";previousPhotos.clear();forwardPhotos.clear();nextPhotoAt=0;requestSync(0);}
         prefetchOnline();
         if (!sleeping && !paused && !setupOpen && !hideDialogOpen && !slideshowTouch.held() && !picture.interacting() && settingsPage==null && SystemClock.elapsedRealtime() >= nextPhotoAt) showPhoto(1);
         if (!remoteSessionActive && !setupOpen && !hideDialogOpen && slideshowTouch.mayHide(SystemClock.elapsedRealtime(),controlsUntil)) hideControls();
@@ -270,11 +270,15 @@ public final class MainActivity extends Activity {
     private void resetDeadline(){resetDeadline(true);}
     private void resetDeadline(boolean mirror){nextPhotoAt=SystemClock.elapsedRealtime()+effectiveInt("intervalSeconds",15,5,3600)*1000L;if(mirror&&picture!=null)picture.resetCountdown(nextPhotoAt,paused);}
     private void refreshCountdown(){if(picture!=null){boolean interactive=resumed&&hasWindowFocus()&&settingsPage==null&&!setupOpen&&!sleeping&&!hideDialogOpen&&!destroyed;picture.countdownVisible(preferences!=null&&preferences.getBoolean("photoCountdown",true)&&interactive);if(!interactive){picture.cancelGesture();slideshowTouch.end();}}}
-    private boolean photoInputReady(){return resumed&&hasWindowFocus()&&!destroyed&&settingsPage==null&&!setupOpen&&!sleeping&&!hideDialogOpen&&renderedPhoto!=null&&store.active()&&renderedCollection.equals(store.collectionId())&&store.contains(renderedId);}
+    private boolean photoInputReady(){return resumed&&hasWindowFocus()&&!destroyed&&settingsPage==null&&!setupOpen&&!sleeping&&!hideDialogOpen&&renderedPhoto!=null&&store.active()&&renderedCollection.equals(store.collectionId())&&store.contains(renderedId)&&playbackAllows(renderedPhoto);}
     private boolean overOverlay(View view,float x,float y){return view!=null&&view.getVisibility()==View.VISIBLE&&x>=view.getLeft()+view.getTranslationX()&&x<view.getRight()+view.getTranslationX()&&y>=view.getTop()+view.getTranslationY()&&y<view.getBottom()+view.getTranslationY();}
 
     private boolean onlineAllowed(){return onlinePlayback!=null&&onlinePlayback.enabled()&&onlinePlayback.total()>0&&hasNetworkRoute&&clockReady&&config!=null&&!config.deviceToken.isEmpty();}
-    private Set<String> disabledSources(){Set<String> disabled=new HashSet<>();for(Map.Entry<String,?> entry:preferences.getAll().entrySet())if(entry.getKey().startsWith("libraryDisabled_")&&Boolean.TRUE.equals(entry.getValue()))disabled.add(entry.getKey().substring("libraryDisabled_".length()));return disabled;}
+    private Set<String> disabledSourcePreferences(){Set<String> disabled=new HashSet<>();for(Map.Entry<String,?> entry:preferences.getAll().entrySet())if(entry.getKey().startsWith("libraryDisabled_")&&Boolean.TRUE.equals(entry.getValue()))disabled.add(entry.getKey().substring("libraryDisabled_".length()));return disabled;}
+    private JSONObject playbackSettings(){return sharedSettings==null?settings():sharedSettings.snapshot();}
+    private Set<String> disabledSources(){Set<String> disabled=disabledSourcePreferences();String active=LibraryRotation.active(store.manifest(),playbackSettings(),disabled,System.currentTimeMillis());if(active!=null){JSONArray libraries=store.manifest().optJSONArray("libraries");if(libraries!=null)for(int i=0;i<libraries.length();i++){JSONObject p=libraries.optJSONObject(i);if(p!=null&&!active.equals(p.optString("sourceId")))disabled.add(p.optString("sourceId"));}}return disabled;}
+    private boolean playbackAllows(JSONObject photo){return TodayPlayback.allows(photo,playbackSettings(),System.currentTimeMillis())&&LibraryRotation.allows(photo,store.manifest(),playbackSettings(),disabledSourcePreferences(),System.currentTimeMillis())&&!disabledSources().contains(photo.optString("sourceId"));}
+    private List<JSONObject> playbackAvailable(){return LibraryRotation.filter(store.playbackAvailable(),store.manifest(),playbackSettings(),disabledSourcePreferences(),System.currentTimeMillis());}
     private void prefetchOnline(){prefetchOnline(false);}
     private void prefetchOnline(boolean interactive){
         if(destroyed||(!interactive&&paused)||sleeping||settingsPage!=null||setupOpen||hideDialogOpen||!resumed||!onlineAllowed()||SystemClock.elapsedRealtime()<onlineRetryAt||onlinePlayback.hasReady()||!onlineBusy.compareAndSet(false,true))return;
@@ -293,23 +297,23 @@ public final class MainActivity extends Activity {
         Deque<String> history=direction<0?previousPhotos:forwardPhotos;
         while(!history.isEmpty()){
             String id=history.removeLast();JSONObject cached=store.availablePhoto(id);
-            if(cached!=null&&TodayPlayback.allows(cached,settings(),System.currentTimeMillis())){rememberSelection(cached,direction);return;}
+            if(cached!=null&&playbackAllows(cached)){rememberSelection(cached,direction);return;}
             JSONObject old=onlineAllowed()?onlinePlayback.remembered(id):null;
-            if(old!=null&&TodayPlayback.allows(old,settings(),System.currentTimeMillis())&&!disabledSources().contains(old.optString("sourceId"))&&store.visible(id)&&!onlineBusy.get()){
+            if(old!=null&&playbackAllows(old)&&!disabledSources().contains(old.optString("sourceId"))&&store.visible(id)&&!onlineBusy.get()){
                 onlineBusy.set(true);FrameConfig active=config;int session=generation.get();String keep=currentId;long request=renderGate.next();
                 workers.execute(()->{JSONObject restored=null;try{restored=onlinePlayback.loadHistory(new FrameClient(active),old,keep);}catch(Exception ignored){}final JSONObject result=restored;
-                    ui.post(()->{onlineBusy.set(false);if(destroyed||session!=generation.get()||!renderGate.current(request))return;if(result!=null&&store.canDisplay(result)&&TodayPlayback.allows(result,settings(),System.currentTimeMillis())&&!disabledSources().contains(result.optString("sourceId"))){rememberSelection(result,direction);}else{onlineRetryAt=SystemClock.elapsedRealtime()+15000;showPhoto(direction);}});});return;
+                    ui.post(()->{onlineBusy.set(false);if(destroyed||session!=generation.get()||!renderGate.current(request))return;if(result!=null&&store.canDisplay(result)&&playbackAllows(result)&&!disabledSources().contains(result.optString("sourceId"))){rememberSelection(result,direction);}else{onlineRetryAt=SystemClock.elapsedRealtime()+15000;showPhoto(direction);}});});return;
             }
         }
         if(direction>0&&onlineAllowed()){
-            try{JSONObject next=onlinePlayback.take(SystemClock.elapsedRealtime());if(next!=null&&TodayPlayback.allows(next,settings(),System.currentTimeMillis())&&!disabledSources().contains(next.optString("sourceId"))&&store.visible(next.optString("id"))){rememberSelection(next,direction);return;}}catch(Exception ignored){onlineRetryAt=SystemClock.elapsedRealtime()+15000;}
+            try{JSONObject next=onlinePlayback.take(SystemClock.elapsedRealtime());if(next!=null&&playbackAllows(next)&&!disabledSources().contains(next.optString("sourceId"))&&store.visible(next.optString("id"))){rememberSelection(next,direction);return;}}catch(Exception ignored){onlineRetryAt=SystemClock.elapsedRealtime()+15000;}
             if(SystemClock.elapsedRealtime()>=onlineRetryAt){onlineSelectionPending=true;prefetchOnline(true);if(onlineBusy.get())return;onlineSelectionPending=false;}
         }
-        List<JSONObject> available=store.playbackAvailable();
+        List<JSONObject> available=playbackAvailable();
         if(available.isEmpty()){
             previousPhotos.clear();forwardPhotos.clear();currentId="";renderGate.next();clearPhoto();empty.setVisibility(View.VISIBLE);details.setText("");emptySetup.setText(config==null||config.deviceToken.isEmpty()?"Set up this frame":"Slideshow settings");
-            emptyTitle.setText(hidden==null?"Hidden preferences need attention.":config==null?"A little closer to home.":TodayPlayback.selected(settings())?"Waiting for today's photos.":"Your photos will appear here.");
-            emptyNote.setText(config==null?"Set up your frame to start receiving photos.":TodayPlayback.selected(settings())?(hasNetworkRoute?"Photos taken today in your shared albums or Camera uploads will appear as they arrive.":"No saved photos taken today. Connect to receive new photos."):"Share an album or photos to this frame from your management page.");return;
+            emptyTitle.setText(hidden==null?"Hidden preferences need attention.":config==null?"A little closer to home.":LibraryRotation.enabled(playbackSettings())?"Waiting for this library's photos.":TodayPlayback.selected(settings())?"Waiting for today's photos.":"Your photos will appear here.");
+            emptyNote.setText(LibraryRotation.enabled(playbackSettings())?LibraryRotation.label(store.manifest(),playbackSettings(),disabledSourcePreferences(),System.currentTimeMillis())+". Only this library plays during the current period.":config==null?"Set up your frame to start receiving photos.":TodayPlayback.selected(settings())?(hasNetworkRoute?"Photos taken today in your shared albums or Camera uploads will appear as they arrive.":"No saved photos taken today. Connect to receive new photos."):"Share an album or photos to this frame from your management page.");return;
         }
         String order=settings().optString("order","shuffle");if("today".equals(order))Collections.sort(available,TodayPlayback::compare);else if("chronological".equals(order))Collections.sort(available,(a,b)->a.optString("takenAt").compareTo(b.optString("takenAt")));
         int at=-1;for(int i=0;i<available.size();i++)if(currentId.equals(available.get(i).optString("id"))){at=i;break;}
@@ -331,7 +335,7 @@ public final class MainActivity extends Activity {
             } catch(Exception ignored) { }
             final Bitmap ready=decoded;final boolean hadLease=acquired;
             ui.post(()->{
-                if(destroyed || !renderGate.current(request) || !store.active() || !cacheEpoch.equals(store.generation()) || !collection.equals(store.collectionId()) || !store.contains(id)||!TodayPlayback.allows(chosen,settings(),System.currentTimeMillis())||disabledSources().contains(chosen.optString("sourceId"))){if(ready!=null)ready.recycle();return;}
+                if(destroyed || !renderGate.current(request) || !store.active() || !cacheEpoch.equals(store.generation()) || !collection.equals(store.collectionId()) || !store.contains(id)||!playbackAllows(chosen)||disabledSources().contains(chosen.optString("sourceId"))){if(ready!=null)ready.recycle();return;}
                 if(!hadLease||!store.canDisplay(chosen)){
                     if(ready!=null)ready.recycle();JSONObject latest=store.availablePhoto(id);
                     if(latest!=null)renderPhoto(latest);
@@ -624,6 +628,8 @@ public final class MainActivity extends Activity {
         choice(photos,"Photo sizing",new String[]{"Fill screen (protect faces)","Fit whole photo"},"cover".equals(effectiveString("fit","cover"))?1:0,new int[]{1,0},value->{saveSharedSetting("fit",value==1?"cover":"contain");picture.fill(value==1);});
         String order=settings().optString("order","shuffle");
         choice(photos,"Photo order",new String[]{"Shuffle","Chronological","Photos On This Day (Mixed)","Today"},"today".equals(order)?3:"on-this-day".equals(order)?2:"chronological".equals(order)?1:0,new int[]{0,1,2,3},value->changePhotoOrder(value==3?"today":value==2?"on-this-day":value==1?"chronological":"shuffle"));
+        String alternate=effectiveString("alternateLibraries","off");choice(photos,"Alternate Libraries",new String[]{"Off - mix libraries","Daily","Weekly","Monthly"},"daily".equals(alternate)?1:"weekly".equals(alternate)?2:"monthly".equals(alternate)?3:0,new int[]{0,1,2,3},value->saveSharedSetting("alternateLibraries",value==1?"daily":value==2?"weekly":value==3?"monthly":"off"));
+        marginAdd(photos,label(LibraryRotation.label(store.manifest(),playbackSettings(),disabledSourcePreferences(),System.currentTimeMillis()),15,MUTED),2);
         marginAdd(photos,button("On This Day (Settings)",()->showSection("memories",false)),8);
         Switch fade=new Switch(this);fade.setText("Smooth photo transitions");FrameUi.switchStyle(fade);fade.setChecked(preferences.getBoolean("photoFade",true));fade.setOnCheckedChangeListener((v,on)->preferences.edit().putBoolean("photoFade",on).apply());marginAdd(photos,fade,10);
         Switch countdown=new Switch(this);countdown.setText("Photo countdown line");FrameUi.switchStyle(countdown);countdown.setChecked(preferences.getBoolean("photoCountdown",true));countdown.setOnCheckedChangeListener((view,on)->{preferences.edit().putBoolean("photoCountdown",on).apply();refreshCountdown();});marginAdd(photos,countdown,4);
@@ -638,7 +644,7 @@ public final class MainActivity extends Activity {
     }
     private void dayMixPage(LinearLayout body){
         marginAdd(body,button("Back to Slideshow configuration",()->showSection("libraries",false)),0);
-        List<JSONObject> pool=store.playbackAvailable();boolean[] matching=matchingToday(pool);int same=0;for(boolean match:matching)if(match)same++;int desired=preferences.getInt("pendingDayWeight",settings().optInt("onThisDayWeightPercent",50));
+        List<JSONObject> pool=playbackAvailable();boolean[] matching=matchingToday(pool);int same=0;for(boolean match:matching)if(match)same++;int desired=preferences.getInt("pendingDayWeight",settings().optInt("onThisDayWeightPercent",50));
         LinearLayout mix=card(body,"A familiar day, with some variety");marginAdd(mix,label(same+" matching photos ready · "+(pool.size()-same)+" other photos ready",20,PAPER),10);
         marginAdd(mix,label("Target "+desired+"% · effective emphasis "+DayPlayback.weight(desired,same,pool.size()-same)+"%. A small matching set receives less emphasis, and the same photo never repeats immediately when another is available.",17,MUTED),12);
         int[] weights={0,10,25,50,75,100};String[] names={"0% - ordinary shuffle","10%","25%","50%","75%","100% target"};choice(mix,"On This Day target",names,desired,weights,value->changeDayWeight(value));
