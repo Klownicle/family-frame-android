@@ -14,8 +14,9 @@ final class OnlinePlayback {
     private final Random random=new Random();
     private JSONObject cursors=new JSONObject();
     private final LinkedHashMap<String,JSONObject> history=new LinkedHashMap<>();
-    private JSONObject ready;
-    private String readyLane="",scope="";
+    private JSONObject ready,readyCursor;
+    private int readyTotal;
+    private String readyLane="",scope="",readyRevision="";
     private long readyAt;
     OnlinePlayback(Context context,PhotoStore store){
         this.store=store;cursorFile=new File(context.getFilesDir(),"online-playback.json");
@@ -25,13 +26,14 @@ final class OnlinePlayback {
         String next=store.onlineScope();if(!next.equals(scope)){scope=next;ready=null;history.clear();}
         if(!scope.equals(cursors.optString("scope"))){cursors=new JSONObject().put("scope",scope);}
     }
-    synchronized boolean enabled(){return !store.onlineScope().isEmpty();}
+    private String sequenceRevision(){JSONObject p=store.manifest().optJSONObject("playback");return p==null?"":p.optString("sequenceRevision");}
+    synchronized boolean enabled(){return !store.onlineScope().isEmpty()&&TodayPlayback.currentWindow(store.manifest(),System.currentTimeMillis());}
     synchronized int total(){JSONObject p=store.manifest().optJSONObject("playback");return p==null?0:p.optInt("total",0);}
-    synchronized boolean hasReady(){return ready!=null&&scope.equals(store.onlineScope())&&store.hasCurrent(ready);}
+    synchronized boolean hasReady(){return ready!=null&&scope.equals(store.onlineScope())&&store.hasCurrent(ready)&&TodayPlayback.allows(ready,store.manifest().optJSONObject("settings"),System.currentTimeMillis())&&TodayPlayback.currentWindow(store.manifest(),System.currentTimeMillis())&&!(TodayPlayback.selected(store.manifest().optJSONObject("settings"))&&(readyTotal!=total()||!readyRevision.equals(sequenceRevision())));}
     synchronized JSONObject remembered(String id){return scope.equals(store.onlineScope())?history.get(id):null;}
     synchronized JSONObject take(long now)throws Exception{
         bind();if(!hasReady()||now-readyAt>120000){ready=null;return null;}
-        JSONObject result=ready,lane=cursors.getJSONObject(readyLane);lane.put("after",result.getString("id"));
+        JSONObject result=ready,lane=new JSONObject(readyCursor.toString());lane.put("after",result.getString("id"));cursors.put(readyLane,lane);
         FrameConfig.writeAtomic(cursorFile,cursors.toString());ready=null;return result;
     }
     private JSONObject lane(String name)throws Exception{
@@ -39,10 +41,10 @@ final class OnlinePlayback {
     }
     /** Called on a worker. At most current + next files survive outside the offline library. */
     void prepare(FrameClient client,String current,Set<String> disabledSources,long now)throws Exception{
-        String selectedScope,collection,epoch,laneName;JSONObject cursor;int count;
+        String selectedScope,collection,epoch,laneName,selectedRevision;JSONObject cursor;int count;
         synchronized(this){bind();if(hasReady())return;ready=null;if(scope.isEmpty())return;count=total();if(count<=0)return;
             JSONObject playback=store.manifest().getJSONObject("playback"),settings=store.manifest().optJSONObject("settings");
-            laneName="all";if(settings!=null&&"on-this-day".equals(settings.optString("order"))){int today=playback.optInt("today",0),weight=DayPlayback.weight(settings.optInt("onThisDayWeightPercent",50),today,count-today);laneName=random.nextInt(100)<weight?"day":"other";}
+            selectedRevision=playback.optString("sequenceRevision");laneName="all";if(settings!=null&&"on-this-day".equals(settings.optString("order"))){int today=playback.optInt("today",0),weight=DayPlayback.weight(settings.optInt("onThisDayWeightPercent",50),today,count-today);laneName=random.nextInt(100)<weight?"day":"other";}
             cursor=new JSONObject(lane(laneName).toString());selectedScope=scope;collection=store.collectionId();epoch=store.generation();
         }
         JSONObject photo=null;
@@ -53,13 +55,13 @@ final class OnlinePlayback {
             if(!selectedScope.equals(response.optString("scope"))||!collection.equals(response.optString("collectionId")))throw new IOException("Playback collection changed.");
             photo=response.optJSONObject("photo");
             if(photo==null){if(!response.optBoolean("exhausted"))throw new IOException("Invalid playback response.");cursor=new JSONObject().put("seed",UUID.randomUUID().toString().replace("-","")).put("after","").put("previous",current);continue;}
-            if(disabledSources.contains(photo.optString("sourceId"))||!store.visible(photo.optString("id"))){cursor.put("after",photo.optString("id"));photo=null;continue;}
+            if(disabledSources.contains(photo.optString("sourceId"))||!store.visible(photo.optString("id"))||!TodayPlayback.allows(photo,store.manifest().optJSONObject("settings"),System.currentTimeMillis())){cursor.put("after",photo.optString("id"));photo=null;continue;}
             break;
         }
         if(photo==null)throw new IOException("No playable online photo is available yet.");
         JSONObject owned=store.onlinePhoto(photo,selectedScope,current);awaitTransfer(owned);if(!store.fetch(client,owned)||!store.hasCurrent(owned))throw new IOException("Online photo could not be prepared.");
         synchronized(this){if(!selectedScope.equals(store.onlineScope())||!epoch.equals(store.generation())||!store.canDisplay(owned))return;
-            cursors.put(laneName,cursor);history.put(owned.getString("id"),owned);while(history.size()>200)history.remove(history.keySet().iterator().next());ready=owned;readyLane=laneName;readyAt=now;
+            readyCursor=cursor;readyTotal=count;readyRevision=selectedRevision;history.put(owned.getString("id"),owned);while(history.size()>200)history.remove(history.keySet().iterator().next());ready=owned;readyLane=laneName;readyAt=now;
         }
     }
     JSONObject loadHistory(FrameClient client,JSONObject photo,String current)throws Exception{

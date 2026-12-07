@@ -87,7 +87,9 @@ final class PhotoStore {
     synchronized List<JSONObject> all(){List<JSONObject> result=new ArrayList<>();for(JSONObject photo:photos)if(!hiddenIds.contains(photo.optString("id")))result.add(photo);return result;}
     synchronized List<JSONObject> cachedAll(){List<JSONObject> result=new ArrayList<>();for(JSONObject photo:photos){if(hiddenIds.contains(photo.optString("id")))continue;JSONObject shown=displayPhoto(photo);if(shown!=null)result.add(shown);}return result;}
     synchronized List<JSONObject> available(){List<JSONObject> result=cachedAll();result.removeIf(photo->photo.optBoolean("_dayBuffer",false));return result;}
-    synchronized List<JSONObject> playbackAvailable(){
+    synchronized List<JSONObject> playbackAvailable(){return playbackAvailable(System.currentTimeMillis());}
+    synchronized List<JSONObject> playbackAvailable(long now){
+        JSONObject activeSettings=manifest.optJSONObject("settings");if(TodayPlayback.selected(activeSettings)){List<JSONObject> today=inventoryPhotos();today.removeIf(photo->!TodayPlayback.allows(photo,activeSettings,now));Collections.sort(today,TodayPlayback::compare);return today;}
         JSONObject settings=manifest.optJSONObject("settings");List<JSONObject> main=available();if(settings==null||!"on-this-day".equals(settings.optString("order")))return main;
         Calendar today=Calendar.getInstance(TimeZone.getTimeZone(settings.optString("timezone","America/New_York")));String date=String.format(Locale.US,"%02d-%02d",today.get(Calendar.MONTH)+1,today.get(Calendar.DAY_OF_MONTH));
         List<JSONObject> result=new ArrayList<>(main);for(JSONObject photo:cachedAll()){String taken=photo.optString("takenAt");if(photo.optBoolean("_dayBuffer",false)&&taken.length()>=10&&date.equals(taken.substring(5,10)))result.add(photo);}return result;
