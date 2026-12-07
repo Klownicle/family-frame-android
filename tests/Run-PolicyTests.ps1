@@ -11,6 +11,10 @@ $classes = Join-Path $app 'build\policy-tests'
 $android = Join-Path $SdkRoot "platforms\$CompilePlatform\android.jar"
 [void](New-Item -ItemType Directory -Path $classes -Force)
 $sources = @(
+    (Join-Path $app 'src\main\java\com\klownicle\familyframe\ClockRecovery.java'),
+    (Join-Path $app 'tests\RecoveryPolicyTest.java'),
+    (Join-Path $app 'src\main\java\com\klownicle\familyframe\DayPlayback.java'),
+    (Join-Path $app 'tests\DayPlaybackTest.java'),
     (Join-Path $app 'src\main\java\com\klownicle\familyframe\FrameConfig.java'),
     (Join-Path $app 'src\main\java\com\klownicle\familyframe\FrameClient.java'),
     (Join-Path $app 'src\main\java\com\klownicle\familyframe\SyncBatch.java'),
@@ -109,3 +113,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Photo swipe and overlay touch tests failed.' }
 
 & (Join-Path $JavaBin 'java.exe') -cp "$classes;$android" com.klownicle.familyframe.SyncProgressTest
 if ($LASTEXITCODE -ne 0) { throw 'Sync progress and bounded activity tests failed.' }
+
+& (Join-Path $JavaBin 'java.exe') -cp "$classes;$android" com.klownicle.familyframe.RecoveryPolicyTest
+if ($LASTEXITCODE -ne 0) { throw 'Clock and endpoint alias policy tests failed.' }
+
+& (Join-Path $JavaBin 'java.exe') -cp "$classes;$android" com.klownicle.familyframe.DayPlaybackTest
+if($LASTEXITCODE -ne 0){throw 'Adaptive date mixing failed.'}

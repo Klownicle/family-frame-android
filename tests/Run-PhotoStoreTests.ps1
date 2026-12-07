@@ -12,6 +12,7 @@ $classes=Join-Path $app 'build\photo-store-tests'
 $sources=@(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'host') -Filter '*.java' -Recurse -File | ForEach-Object FullName)
 foreach($name in @('PhotoStore','PhotoIdentity','CachePolicy','CacheLeases','CacheLiveFiles','StorageGate','HiddenStore','HiddenSync')){$sources+=Join-Path $app "src\main\java\com\klownicle\familyframe\$name.java"}
 $sources+=Join-Path $PSScriptRoot 'PhotoStoreRevisionTest.java'
+$sources+=Join-Path $PSScriptRoot 'DayBufferTest.java'
 $sources+=Join-Path $PSScriptRoot 'HiddenStoreTest.java'
 $sources+=Join-Path $PSScriptRoot 'HiddenPreviewTest.java'
 $sources+=Join-Path $PSScriptRoot 'HiddenSyncTest.java'
@@ -28,3 +29,6 @@ if($LASTEXITCODE -ne 0){throw 'Shared hidden preview tests failed.'}
 
 & (Join-Path $JavaBin 'java.exe') -cp "$classes;$JsonJar" com.klownicle.familyframe.HiddenSyncTest (Join-Path $app 'build\photo-store-test-data')
 if($LASTEXITCODE -ne 0){throw 'Hidden serial-sync tests failed.'}
+
+& (Join-Path $JavaBin 'java.exe') -cp "$classes;$JsonJar" com.klownicle.familyframe.DayBufferTest
+if($LASTEXITCODE -ne 0){throw 'Day buffer cache preservation tests failed.'}

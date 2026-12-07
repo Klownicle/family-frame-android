@@ -31,6 +31,11 @@ public final class PhotoGestureTest {
         begin(g);g.move(Float.NaN,300,1);expect(g,500,300,PhotoGesture.Action.NONE,"Malformed sample is rejected");
         g.begin(Float.POSITIVE_INFINITY,300,8,77);expect(g,500,300,PhotoGesture.Action.NONE,"Malformed DOWN cannot establish ownership");
         begin(g);g.move(500,300,1);g.begin(300,200,8,77);expect(g,400,200,PhotoGesture.Action.PREVIOUS,"New DOWN replaces an incomplete prior gesture");
+        begin(g);check(g.offset(550,300,1)==-50,"Photo follows a short left drag before commit distance");expect(g,550,300,PhotoGesture.Action.NONE,"Releasing short preview returns without changing photo");
+        begin(g);check(g.offset(650,300,1)==50,"Photo follows a short right drag");check(g.offset(602,301,1)==2,"Dragging back toward origin reduces the preview offset");expect(g,602,301,PhotoGesture.Action.NONE,"Returning below threshold does not commit");
+        begin(g);check(g.offset(604,301,1)==0,"Finger jitter does not move the photo");
+        begin(g);check(g.offset(600,350,1)==0,"Vertical movement has no horizontal preview");
+        begin(g);check(g.offset(500,300,2)==0,"Pinch cancels preview offset");
         SlideshowTouch touch=new SlideshowTouch();
         check(!touch.held()&&touch.mayHide(10001,10000),"Idle overlay expires normally");
         touch.begin(true);check(touch.held()&&!touch.mayHide(10001,10000),"DOWN before expiry holds button until UP");
