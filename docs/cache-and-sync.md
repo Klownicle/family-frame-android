@@ -14,10 +14,12 @@ change rotates the seed and samples the new union again. Existing overlapping fi
 unselected files are pruned and new candidates download. The cache is not blindly erased and
 all 500 redownloaded every poll. New library contents change eligible candidates as discovered.
 
-Playback order is a separate setting. Shuffle draws from playable photos without immediate
-repeats; repeats may happen before every image has appeared. Chronological orders the selected
-photos by their date. Assigning new photos becomes visible after metadata refresh/sync/download,
-not an instantaneous push guarantee.
+Playback order is separate from the offline selection. In 0.7.0, connected playback selects
+from the full assigned library, reuses a matching saved file, and downloads uncached selections.
+Shuffle has a persisted no-repeat cycle across that online pool. Request failures use the
+saved offline library, where ordinary shuffle avoids immediate repeats. Previous/Next and
+On This Day weighting can intentionally revisit photos. See [online playback](online-playback.md)
+for cursor, bounded prefetch, compatibility and storage details.
 
 ## On This Day
 
@@ -26,7 +28,7 @@ assigned library can download into a separate lower-priority buffer: default24, 
 The buffer shares the byte budget and1GiB floor and cannot evict main files. Zero uses cached
 matches only. Server matches rotate in five-minute windows;24 is a working set, not a search cap.
 
-Playback mixes matching and other photos. Target emphasis defaults to50% (range0–100), reduced
+Offline playback mixes matching and other saved photos. Connected 0.7.0 uses the full online day/other pools. Target emphasis defaults to50% (range0–100), reduced
 to10% per matching ready photo when the set is small. One match therefore gets about10%, not
 every turn. These are random targets, not exact quotas. No ready matches means ordinary shuffle.
 If every ready photo matches, that is the only available pool. Offline playback uses surviving

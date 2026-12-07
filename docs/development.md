@@ -29,4 +29,4 @@ identity/cache. Publish the verified APK, SHA256SUMS and sanitized source proven
 
 ## Managed update flow
 
-See [GitHub mirroring, approvals, pins and persistent notices](github-releases.md). Exact0.6.1/code34 APK/source hashes are in release-manifest.json. Preserve the original signer.
+See [GitHub mirroring, approvals, pins and persistent notices](github-releases.md). Exact0.7.0/code35 APK/source hashes are in release-manifest.json. Preserve the original signer.
