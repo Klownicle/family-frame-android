@@ -29,14 +29,4 @@ identity/cache. Publish the verified APK, SHA256SUMS and sanitized source proven
 
 ## Managed update flow
 
-The manager accepts an APK release (maximum 64 MiB), computes/stores immutable metadata and can
-assign it to a frame. The app checks startup by default and offers a dismissible 15-second
-countdown; the default is **not to install**. Manual App updates checks/downloads remain available.
-It validates digest, size, package, increasing version and matching signer before offering Android's
-installer. Enable install-from-this-source in our maintenance UI; Android's final user confirmation
-still applies. Installer completion returns to the chooser/Family Frame path. There is no silent
-OTA, firmware update, automatic rollback or launcher/Rethink update through this protocol.
-
-Release 0.2.3 is the exact code26 pilot APK installed for this release. Source hashes prove its unchanged core
-sources; script-path adaptations support this standalone layout. Preserve the original signer to
-maintain update compatibility. See docs/validation.md and the sanitized release manifest.
+See [GitHub mirroring, approvals, pins and persistent notices](github-releases.md). Exact0.6.0/code33 APK/source hashes are in release-manifest.json. Preserve the original signer.

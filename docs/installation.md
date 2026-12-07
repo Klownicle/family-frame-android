@@ -3,8 +3,8 @@
 1. Complete the setup repository's hardware check, private backups and offline update protection.
    Keep Frameo installed and enabled. The frame must already have working factory root for the
    privileged maintenance/firewall controls; the APK does not root a device.
-2. Download Family-Frame-0.2.3.apk and compare SHA256SUMS, package and signer. Install through
-   authorized USB with `adb -s <FRAME_SERIAL> install -r Family-Frame-0.2.3.apk`.
+2. Download Family-Frame-0.6.0.apk and compare SHA256SUMS, package and signer. Install through
+   authorized USB with `adb -s <FRAME_SERIAL> install -r Family-Frame-0.6.0.apk`.
 3. Open `com.klownicle.familyframe/.MainActivity` or choose it in the launcher. Configure a controller
    URL such as `https://frames.example.com` and its custom proxy header name/value. The original
    pilot hostname is a non-secret prefilled value; replace it with your own. Changing the host

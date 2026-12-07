@@ -16,7 +16,7 @@ range is 2020–2037 for this 32-bit device. Timezone is separately configurable
 the manager. The sleep schedule and On This Day use that zone.
 
 A stale 2025 clock made a valid 2026 TLS certificate appear not yet valid in the pilot. Correct
-time in Date & time, then run About's certificate check for hostname and validity dates. HTTPS
+time in Date & time, then run Connection's certificate check for hostname and validity dates. HTTPS
 always uses normal certificate validation; HTTP has no certificate to inspect. No insecure TLS
 bypass, custom trust-all manager or certificate-warning workaround is part of this app.
 

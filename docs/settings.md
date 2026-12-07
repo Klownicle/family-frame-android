@@ -88,11 +88,15 @@ Connected settings polling continues about every10seconds even while automatic p
 is paused in Settings. Server-backed order, timezone and On This Day preferences remain shared.
 Fades, countdown, Wi-Fi, USB, startup checks and unattended-session consent are local preferences.
 
-Photo libraries lets the owner disable any attached source locally without detaching its assignments.
+Slideshow configuration lets the owner disable any attached source locally without detaching its assignments.
 Remote support requires on-frame approval by default, shows a Stop control and expires after three
 minutes. Allow Unattended Remote Session is configurable only on the physical device. It cannot
 be enabled by an administrator. See the multiple-library guide for protected screens and limits.
 
 Horizontal drags follow the finger. A short drag springs back; a committed drag slides to the
 next/previous photo. Pinch/pan remains available; fades govern automatic changes separately.
-On This Day (Settings) is nested under Display & sound, rather than a separate sidebar section.
+On This Day (Settings) is nested under Slideshow configuration, rather than a separate sidebar section.
+
+## Current settings organization
+
+Display & sound retains brightness/volume. Slideshow configuration contains playback settings and library switches. Geographic contains map/search, coordinates, units and weather placement/details/text size. Date & time contains the clock overlay. Connection contains Check server certificate. See weather-and-clock.md and github-releases.md.
