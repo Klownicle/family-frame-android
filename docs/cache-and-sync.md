@@ -21,11 +21,16 @@ not an instantaneous push guarantee.
 
 ## On This Day
 
-The server searches the **entire authorized assigned library**, before the cache limit, for the
-current month/day in the frame's configured timezone, across any year. If matches exist, only
-those matching candidates are selected up to the normal cap. If none exist, it falls back to
-the any-day random sample. Offline playback keeps the last usable manifest; it cannot discover
-a changed day's server set until connectivity returns. Set timezone/date correctly.
+The stable main random cache remains intact. Matching month/day photos from the entire authorized
+assigned library can download into a separate lower-priority buffer: default24, range0–100.
+The buffer shares the byte budget and1GiB floor and cannot evict main files. Zero uses cached
+matches only. Server matches rotate in five-minute windows;24 is a working set, not a search cap.
+
+Playback mixes matching and other photos. Target emphasis defaults to50% (range0–100), reduced
+to10% per matching ready photo when the set is small. One match therefore gets about10%, not
+every turn. These are random targets, not exact quotas. No ready matches means ordinary shuffle.
+If every ready photo matches, that is the only available pool. Offline playback uses surviving
+cache; it cannot discover new server matches until reconnect. Set timezone/date correctly.
 
 ## Budget, eviction and replacement
 
@@ -33,8 +38,7 @@ Default budget: 512 MiB, inclusive of a 12 MiB staging allowance. Configurable 6
 Downloads and eviction protect at least 1 GiB free on the data filesystem according to policy;
 another app or OS process can consume space independently, so this is not an absolute guarantee
 that all device writers preserve that floor. Images may total less than the requested count.
-The graph distinguishes photos, staging, other data and free space. A changed server cache
-setting can replace a local override; the app displays effective values.
+The graph distinguishes photos, staging, other data and free space. Cache-budget edits synchronize between device and manager; newer same-field server edits win offline conflicts.
 
 Clear cache confirms a new cache generation and downloads anew without forgetting enrollment.
 Cached Library's X removes the file/selection and records a cache-skip preference for that

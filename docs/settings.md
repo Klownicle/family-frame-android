@@ -18,7 +18,7 @@ only content lists such as Wi-Fi, logs and cached photos scroll/page within thei
 | Fade transition | Photo crossfade option |
 | Album/date overlays | Shown on interaction; corresponding visibility preferences |
 | Photo countdown | Optional thin reverse progress line along the bottom, on by default |
-| Order | Shuffle; Chronological; Photos On This Day (Any Day Fallback) |
+| Order | Shuffle; Chronological; Photos On This Day (Mixed) |
 
 Fill scales without stretching and normally aligns to the bottom. When valid anonymous face
 geometry is available from Immich it protects the group when choosing a crop. If faces cannot
@@ -45,7 +45,7 @@ and timezone. About has certificate/hostname/validity checks. See reliability.md
 Our Wi-Fi section lists networks, connects/reconnects saved networks, shows network details and
 offers Disconnect. Scanning can require Android location permission/services. Connection Setup
 edits HTTPS server URL and configurable custom headers, retains the header when host changes,
-and explicitly opts into insecure HTTP. A new controller requires re-enrollment. Header and login
+and explicitly opts into insecure HTTP. The address can be changed without re-enrolling; leave Setup Code blank to keep the saved login. A genuinely different controller identity needs a new setup code. Header and login
 are saved privately; a Cloudflare header alone is not the frame's identity credential.
 
 ## Storage, Cached Library and Hidden Images
@@ -78,3 +78,21 @@ About & controls shows manufacturer/model, Android/firmware, display, memory and
 root/maintenance controls expose USB debugging, app-install permission, startup chooser,
 certificate checking, and confirmed graceful Restart/Power off. USB debugging Off interrupts
 the PC's connection; the same touchscreen control can turn it back On. No network ADB is enabled.
+
+## Shared settings and remote support
+
+Brightness, volume, interval, Fit/Fill, sleep and cache-budget edits sync in both directions.
+They apply locally immediately and queue durably offline. If the manager changed that same field
+while the device was offline, the newer manager value wins; unrelated edits both apply.
+Connected settings polling continues about every10seconds even while automatic photo processing
+is paused in Settings. Server-backed order, timezone and On This Day preferences remain shared.
+Fades, countdown, Wi-Fi, USB, startup checks and unattended-session consent are local preferences.
+
+Photo libraries lets the owner disable any attached source locally without detaching its assignments.
+Remote support requires on-frame approval by default, shows a Stop control and expires after three
+minutes. Allow Unattended Remote Session is configurable only on the physical device. It cannot
+be enabled by an administrator. See the multiple-library guide for protected screens and limits.
+
+Horizontal drags follow the finger. A short drag springs back; a committed drag slides to the
+next/previous photo. Pinch/pan remains available; fades govern automatic changes separately.
+On This Day (Settings) is nested under Display & sound, rather than a separate sidebar section.

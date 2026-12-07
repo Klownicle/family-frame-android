@@ -2,15 +2,16 @@
 
 ## Public time and local clock
 
-App startup (not launcher startup) attempts public time synchronization by default. It tries
-NIST then Cloudflare NTP, each with an approximately 3.5-second timeout, then normal-trust
+App startup (not launcher startup) attempts public time synchronization by default. It first restores a last-successful saved time lower bound if needed, then tries literal
+Cloudflare NTP addresses, NIST and Cloudflare hostnames, each with an approximately
+3.5-second timeout, then normal-trust
 HTTPS Date from `https://www.time.gov/` as a roughly four-second fallback. This is ordinary NTP,
 not authenticated NTS. The frame needs permitted outbound UDP 123 for NTP; no inbound port
 forward is needed. Firewall and public-network filtering can prevent either method.
 
 The app uses its existing root/Android AlarmManager path to set system/RTC time. An offline
 failure does not stop cached playback. Failed startup attempts retry no more frequently than
-five minutes until success; manual sync is limited to one attempt per 30 seconds. Date-setting
+30 seconds until success, and on reconnect; manual sync is limited to one attempt per 30 seconds. Date-setting
 range is 2020–2037 for this 32-bit device. Timezone is separately configurable locally and from
 the manager. The sleep schedule and On This Day use that zone.
 

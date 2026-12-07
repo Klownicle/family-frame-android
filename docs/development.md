@@ -37,6 +37,6 @@ installer. Enable install-from-this-source in our maintenance UI; Android's fina
 still applies. Installer completion returns to the chooser/Family Frame path. There is no silent
 OTA, firmware update, automatic rollback or launcher/Rethink update through this protocol.
 
-Release 0.1.20 is the exact pilot APK, not a fresh rebuild. Source hashes prove its unchanged core
+Release 0.2.3 is the exact code26 pilot APK installed for this release. Source hashes prove its unchanged core
 sources; script-path adaptations support this standalone layout. Preserve the original signer to
 maintain update compatibility. See docs/validation.md and the sanitized release manifest.
