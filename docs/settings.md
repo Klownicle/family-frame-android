@@ -106,3 +106,7 @@ Display & sound retains brightness/volume. Slideshow configuration contains play
 ## Hardware information
 
 About & controls → Device information shows chipset and board, also reported to the manager. On the pilot these derive from `ro.board.platform`, Android hardware properties and `/proc/device-tree/model`: Rockchip RK3326 and RK30 / rk3326 S101 LCD101. Unsupported devices use available board/hardware properties rather than guessing a model.
+
+## Today photo order
+
+Slideshow configuration includes Today. It cycles through the current date's assigned captures in time order, includes Camera uploads only when shared, and waits when the day has no photos. The frame time zone and full year/month/day apply. See [Today behavior and offline handling](today-playback.md).
