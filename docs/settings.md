@@ -11,9 +11,9 @@ only content lists such as Wi-Fi, logs and cached photos scroll/page within thei
 
 | Setting | Behavior / range |
 |---|---|
-| Brightness | 0–100; app/window control subject to device minimum |
-| Volume | 0–100 of the device media-volume range |
-| Photo duration | 5–3,600 seconds; default 15 |
+| Brightness | 0Ã¢â‚¬â€œ100; app/window control subject to device minimum |
+| Volume | 0Ã¢â‚¬â€œ100 of the device media-volume range |
+| Photo duration | 5Ã¢â‚¬â€œ3,600 seconds; default 15 |
 | Image mode | Fill default; Fit shows the whole photo |
 | Fade transition | Photo crossfade option |
 | Album/date overlays | Shown on interaction; corresponding visibility preferences |
@@ -34,7 +34,7 @@ guarantee that every cached item must appear before any repeat.
 
 ## Sleep and clock
 
-Sleep defaults to 22:00–07:00 using the configured timezone; equal start/end disables the
+Sleep defaults to 22:00Ã¢â‚¬â€œ07:00 using the configured timezone; equal start/end disables the
 schedule. The app presents a black/dim screen, not a proven hardware backlight-off state.
 Touch can wake it temporarily for 15 minutes. A completely powered-off device needs physical
 power-on. Date & time offers startup time sync (default On), Sync now, confirmed manual date/time,
@@ -100,3 +100,9 @@ On This Day (Settings) is nested under Slideshow configuration, rather than a se
 ## Current settings organization
 
 Display & sound retains brightness/volume. Slideshow configuration contains playback settings and library switches. Geographic contains map/search, coordinates, units and weather placement/details/text size. Date & time contains the clock overlay. Connection contains Check server certificate. See weather-and-clock.md and github-releases.md.
+
+
+
+## Hardware information
+
+About & controls → Device information shows chipset and board, also reported to the manager. On the pilot these derive from `ro.board.platform`, Android hardware properties and `/proc/device-tree/model`: Rockchip RK3326 and RK30 / rk3326 S101 LCD101. Unsupported devices use available board/hardware properties rather than guessing a model.
