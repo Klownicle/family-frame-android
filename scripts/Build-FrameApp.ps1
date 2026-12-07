@@ -6,8 +6,8 @@ param(
     [string]$BuildToolsVersion = '36.0.0',
     [string]$CompilePlatform = 'android-33',
     [string]$JavaBin = (Split-Path (Get-Command javac -ErrorAction Stop).Source),
-    [ValidateRange(1,2147483647)][int]$VersionCode = 21,
-    [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$')][string]$VersionName = '0.1.20'
+    [ValidateRange(1,2147483647)][int]$VersionCode = 26,
+    [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$')][string]$VersionName = '0.2.3'
 )
 $ErrorActionPreference = 'Stop'
 $project = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
@@ -40,7 +40,14 @@ $unsigned = Join-Path $run 'unsigned.apk'
 $aligned = Join-Path $run 'aligned.apk'
 $signed = Join-Path $run 'Family-Frame.apk'
 Invoke-BuildTool $aapt @('compile','--dir',(Join-Path $source 'res'),'-o',$resources)
-Invoke-BuildTool $aapt @('link','-o',$unsigned,'--manifest',(Join-Path $source 'AndroidManifest.xml'),'-I',$androidJar,'--java',$generated,'--min-sdk-version','27','--target-sdk-version','27','--version-code',"$VersionCode",'--version-name',$VersionName,$resources)
+# AAPT treats command-line version values as defaults when the manifest already
+# declares them. Stamp a build-local manifest so requested and installed versions agree.
+$stampedManifest = Join-Path $run 'AndroidManifest.xml'
+[xml]$manifestXml = Get-Content -LiteralPath (Join-Path $source 'AndroidManifest.xml') -Raw
+$manifestXml.DocumentElement.SetAttribute('versionCode','http://schemas.android.com/apk/res/android',"$VersionCode") | Out-Null
+$manifestXml.DocumentElement.SetAttribute('versionName','http://schemas.android.com/apk/res/android',$VersionName) | Out-Null
+$manifestXml.Save($stampedManifest)
+Invoke-BuildTool $aapt @('link','-o',$unsigned,'--manifest',$stampedManifest,'-I',$androidJar,'--java',$generated,'--min-sdk-version','27','--target-sdk-version','27',$resources)
 $javaSources = @((Get-ChildItem -LiteralPath (Join-Path $source 'java'),$generated -Recurse -Filter '*.java' -File).FullName)
 if($javaSources.Count -eq 0) { throw 'No Java sources found.' }
 Invoke-BuildTool $javac (@('--release','8','-encoding','UTF-8','-classpath',$androidJar,'-d',$classes) + $javaSources)
@@ -79,6 +86,7 @@ $badging = & $aapt dump badging $signed
 if($LASTEXITCODE -ne 0) { throw 'APK manifest inspection failed.' }
 $badging | Set-Content -LiteralPath (Join-Path $run 'apk-badging.txt') -Encoding utf8
 if (($badging -join "`n") -notmatch "package: name='com.klownicle.familyframe'" ) { throw 'Unexpected app package.' }
+if (($badging -join "`n") -notmatch ("versionCode='" + $VersionCode + "' versionName='" + [regex]::Escape($VersionName) + "'")) { throw 'APK version differs from the requested release.' }
 $receipt = [ordered]@{
     CreatedUtc=[DateTimeOffset]::UtcNow.ToString('o'); Apk=$signed
     Sha256=(Get-FileHash -LiteralPath $signed -Algorithm SHA256).Hash.ToLowerInvariant()
