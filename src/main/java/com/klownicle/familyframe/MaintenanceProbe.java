@@ -61,10 +61,15 @@ final class MaintenanceProbe {
     }
     private static boolean positive(String value){try{return Integer.parseInt(value)>0;}catch(Exception ignored){return false;}}
     static String runFixed(String[] fixedCommand)throws Exception{return run(fixedCommand);}
-    private static String run(String[] command) throws Exception {
+    static String captureScreen(String destination)throws Exception{
+        // This low-power frame takes about four seconds to encode its display.
+        return run(new String[]{"/system/xbin/su","0","/system/bin/screencap","-p",destination},8);
+    }
+    private static String run(String[] command) throws Exception {return run(command,3);}
+    private static String run(String[] command,int timeoutSeconds) throws Exception {
         java.lang.Process process=new ProcessBuilder(command).redirectErrorStream(true).start();
         try {
-            if(!process.waitFor(3,TimeUnit.SECONDS)){process.destroyForcibly();throw new IOException("Maintenance operation timed out.");}
+            if(!process.waitFor(timeoutSeconds,TimeUnit.SECONDS)){process.destroyForcibly();throw new IOException("Maintenance operation timed out.");}
             if(process.exitValue()!=0)throw new IOException("Maintenance operation was not allowed.");
             return FrameConfig.read(process.getInputStream(),16384);
         }finally{process.destroy();}

@@ -8,7 +8,7 @@ final class PhotoIdentity {
     private static final char[] HEX="0123456789abcdef".toCharArray();
     static String filename(String collectionId,String photoId){return hash(collectionId)+"_"+hash(photoId)+".photo";}
     static String filename(String collectionId,String generation,String photoId){return generation.isEmpty()?filename(collectionId,photoId):hash(collectionId)+"_"+hash(generation)+"_"+hash(photoId)+".photo";}
-    static boolean validRevision(String revision){return revision!=null&&revision.matches("[0-9a-f]{64}");}
+    static boolean validRevision(String revision){if(revision==null||revision.length()!=64)return false;for(int i=0;i<revision.length();i++){char c=revision.charAt(i);if(!((c>='0'&&c<='9')||(c>='a'&&c<='f')))return false;}return true;}
     static boolean boundRevision(String revision,String imageUrl){
         if(!validRevision(revision))return false;
         try{

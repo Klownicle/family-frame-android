@@ -19,6 +19,9 @@ final class PhotoStore {
     private final Set<String> staging=new HashSet<>();
     private final Map<String,Long> retryAfter=new HashMap<>();
     private final Map<String,Long> observedSizes=new HashMap<>();
+    // Cache paths, never file existence/size. Disk checks remain fresh while repeated
+    // housekeeping avoids hashing every collection/generation/revision on the UI lock.
+    private final LinkedHashMap<String,File> filePaths=new LinkedHashMap<>(128,.75f,true);
     private volatile JSONObject manifest=new JSONObject();
     private volatile List<JSONObject> photos=Collections.emptyList();
     private long budget=CachePolicy.DEFAULT_BUDGET,requestedBudget=budget;
@@ -45,7 +48,9 @@ final class PhotoStore {
     synchronized void accept(JSONObject incoming,boolean persist)throws Exception{
         if(!leases.active())throw new IOException("The photo cache owner has stopped.");
         String collection=incoming.optString("collectionId","legacy");if(collection.isEmpty()||collection.length()>200)throw new IOException("The photo collection identity is invalid.");
-        JSONArray array=incoming.optJSONArray("photos");JSONObject settings=incoming.optJSONObject("settings");int cap=Math.max(1,Math.min(1000,settings==null?500:settings.optInt("maxCachePhotos",500)));
+        JSONArray main=incoming.optJSONArray("photos");JSONObject settings=incoming.optJSONObject("settings");int mainCap=Math.max(1,Math.min(1000,settings==null?500:settings.optInt("maxCachePhotos",500))),cap=mainCap+100;
+        JSONArray array=new JSONArray();if(main!=null)for(int i=0;i<main.length()&&i<mainCap;i++){JSONObject item=new JSONObject(main.getJSONObject(i).toString());item.remove("_dayBuffer");array.put(item);}
+        JSONObject day=incoming.optJSONObject("onThisDay");JSONArray extra=day==null?null:day.optJSONArray("photos");int dayCap=Math.max(0,Math.min(100,settings==null?24:settings.optInt("onThisDayBufferPhotos",24)));if(extra!=null)for(int i=0;i<extra.length()&&i<dayCap;i++){JSONObject item=new JSONObject(extra.getJSONObject(i).toString());item.put("_dayBuffer",true);array.put(item);}
         List<JSONObject> validated=new ArrayList<>();Set<String> ids=new HashSet<>();
         if(array!=null)for(int i=0;i<array.length()&&validated.size()<cap;i++){
             JSONObject photo=array.getJSONObject(i);String id=photo.getString("id");if(id.length()<1||id.length()>256||!ids.add(id))continue;
@@ -53,7 +58,7 @@ final class PhotoStore {
             JSONObject owned=new JSONObject(photo.toString());owned.remove("_cacheFallback");owned.put("_cacheCollection",collection);owned.put("_cacheGeneration",leases.generation());
             String revision=revision(photo);if(revision.isEmpty()){owned.remove("mediaRevision");owned.remove("focusRegion");}
             else if(!PhotoIdentity.boundRevision(revision,imageUrl))throw new IOException("Photo geometry is not bound to its preview revision.");
-            int priority=photo.optInt("cachePriority",i);owned.put("cachePriority",priority>=0&&priority<1000?priority:i);
+            int priority=photo.optInt("cachePriority",i);owned.put("cachePriority",photo.optBoolean("_dayBuffer",false)?1000+i:priority>=0&&priority<1000?priority:i);
             File target=fileFor(owned);
             JSONObject previous=persist?displayPhoto(current(id)):photo.optJSONObject("_cacheFallback");
             // Code14 may have saved a newer server manifest without revision-aware filenames.
@@ -70,12 +75,19 @@ final class PhotoStore {
             if(!persist&&revision.isEmpty()&&leases.generation().isEmpty()&&"legacy".equals(collection)&&!target.exists()){File legacy=new File(directory,PhotoIdentity.hash(id)+".photo");if(legacy.isFile())legacy.renameTo(target);}
             validated.add(owned);
         }
-        JSONObject sanitized=new JSONObject(incoming.toString());sanitized.put("photos",new JSONArray(validated));if(persist)FrameConfig.writeAtomic(manifestFile,sanitized.toString());
+        JSONObject sanitized=new JSONObject(incoming.toString());JSONArray mainSaved=new JSONArray(),daySaved=new JSONArray();for(JSONObject photo:validated){if(photo.optBoolean("_dayBuffer",false))daySaved.put(photo);else mainSaved.put(photo);}sanitized.put("photos",mainSaved);sanitized.put("onThisDay",new JSONObject().put("photos",daySaved));if(persist)FrameConfig.writeAtomic(manifestFile,sanitized.toString());
         manifest=sanitized;photos=Collections.unmodifiableList(validated);cleanupObsolete();
     }
     JSONObject manifest(){return manifest;}
+    synchronized boolean replaceSettings(JSONObject settings,long version)throws Exception{if(!leases.active()||version<manifest.optLong("configVersion",0))return false;JSONObject next=new JSONObject(manifest.toString());next.put("settings",new JSONObject(settings.toString()));next.put("configVersion",version);FrameConfig.writeAtomic(manifestFile,next.toString());manifest=next;return true;}
     synchronized List<JSONObject> all(){List<JSONObject> result=new ArrayList<>();for(JSONObject photo:photos)if(!hiddenIds.contains(photo.optString("id")))result.add(photo);return result;}
-    synchronized List<JSONObject> available(){List<JSONObject> result=new ArrayList<>();for(JSONObject photo:photos){if(hiddenIds.contains(photo.optString("id")))continue;JSONObject shown=displayPhoto(photo);if(shown!=null)result.add(shown);}return result;}
+    synchronized List<JSONObject> cachedAll(){List<JSONObject> result=new ArrayList<>();for(JSONObject photo:photos){if(hiddenIds.contains(photo.optString("id")))continue;JSONObject shown=displayPhoto(photo);if(shown!=null)result.add(shown);}return result;}
+    synchronized List<JSONObject> available(){List<JSONObject> result=cachedAll();result.removeIf(photo->photo.optBoolean("_dayBuffer",false));return result;}
+    synchronized List<JSONObject> playbackAvailable(){
+        JSONObject settings=manifest.optJSONObject("settings");List<JSONObject> main=available();if(settings==null||!"on-this-day".equals(settings.optString("order")))return main;
+        Calendar today=Calendar.getInstance(TimeZone.getTimeZone(settings.optString("timezone","America/New_York")));String date=String.format(Locale.US,"%02d-%02d",today.get(Calendar.MONTH)+1,today.get(Calendar.DAY_OF_MONTH));
+        List<JSONObject> result=new ArrayList<>(main);for(JSONObject photo:cachedAll()){String taken=photo.optString("takenAt");if(photo.optBoolean("_dayBuffer",false)&&taken.length()>=10&&date.equals(taken.substring(5,10)))result.add(photo);}return result;
+    }
     synchronized JSONObject availablePhoto(String id){return hiddenIds.contains(id)?null:displayPhoto(current(id));}
     private JSONObject current(String id){for(JSONObject photo:photos)if(id.equals(photo.optString("id")))return photo;return null;}
     private static String revision(JSONObject photo){String value=photo.optString("mediaRevision","");return PhotoIdentity.validRevision(value)?value:"";}
@@ -93,7 +105,7 @@ final class PhotoStore {
     synchronized void failed(JSONObject photo,long now){retryAfter.put(fileFor(photo).getName(),now+30000);state="error";}
     String collectionId(){return manifest.optString("collectionId","legacy");}
     synchronized String generation(){return leases.generation();}
-    private File fileFor(JSONObject photo){return new File(directory,PhotoIdentity.filename(photo.optString("_cacheCollection","legacy"),photo.optString("_cacheGeneration",""),photo.optString("id"),revision(photo)));}
+    private synchronized File fileFor(JSONObject photo){String collection=photo.optString("_cacheCollection","legacy"),epoch=photo.optString("_cacheGeneration",""),id=photo.optString("id"),revision=revision(photo);String key=collection.length()+":"+collection+epoch.length()+":"+epoch+id.length()+":"+id+revision;File file=filePaths.get(key);if(file==null){file=new File(directory,PhotoIdentity.filename(collection,epoch,id,revision));if(filePaths.size()>=4096)filePaths.remove(filePaths.keySet().iterator().next());filePaths.put(key,file);}return file;}
     synchronized boolean contains(String id){return !hiddenIds.contains(id)&&current(id)!=null;}
     private boolean sameOwner(JSONObject photo){return leases.current(photo.optString("_cacheGeneration",""))&&collectionId().equals(photo.optString("_cacheCollection","legacy"));}
     private boolean owns(JSONObject photo){JSONObject wanted=current(photo.optString("id"));return sameOwner(photo)&&wanted!=null&&!hiddenIds.contains(photo.optString("id"))&&revision(wanted).equals(revision(photo));}
@@ -138,15 +150,18 @@ final class PhotoStore {
     synchronized void setBudget(long requested){if(!leases.active())return;requestedBudget=CachePolicy.budget(requested);maintain();}
     synchronized void retire(){leases.retire();}
     synchronized boolean active(){return leases.active();}
-    private void maintain(){
-        if(!leases.active())return;
+    private static final class Usage{final long retained,staging;Usage(long retained,long staging){this.retained=retained;this.staging=staging;}}
+    private Usage maintain(){
+        if(!leases.active())return new Usage(0,0);
         cleanupObsolete();
         List<File> thumbnails=thumbnailFiles();for(int i=MAX_THUMBS;i<thumbnails.size();i++){File file=thumbnails.get(i);if(!leases.pinned(file.getName())&&!CacheLiveFiles.pinned(file))file.delete();}
-        for(String key:CachePolicy.trim(entries(),promotedBytes(),requestedBudget,directory.getUsableSpace()))new File(directory,key).delete();
+        long retained=promotedBytes(),parts=stagingBytes();
+        for(String key:CachePolicy.trim(entries(),retained,requestedBudget,directory.getUsableSpace())){File file=new File(directory,key);long bytes=file.length();if(file.delete())retained=Math.max(0,retained-bytes);}
         // A reduction waits for any short-lived decode leases before becoming the applied budget.
-        if(promotedBytes()<=CachePolicy.retained(requestedBudget)&&promotedBytes()+stagingBytes()<=requestedBudget)budget=requestedBudget;
+        if(retained<=CachePolicy.retained(requestedBudget)&&retained+parts<=requestedBudget)budget=requestedBudget;
         if(directory.getUsableSpace()<FREE_RESERVE)state="storage-limited";
-        else if(budget!=requestedBudget||promotedBytes()>CachePolicy.retained(requestedBudget))state="budget-limited";
+        else if(budget!=requestedBudget||retained>CachePolicy.retained(requestedBudget))state="budget-limited";
+        return new Usage(retained,parts);
     }
     synchronized void beginCycle(){if(!leases.active())return;state=retryAfter.isEmpty()?"ready":"error";maintain();}
     synchronized int failureCount(){return cycleFailures;}
@@ -208,11 +223,11 @@ final class PhotoStore {
     boolean fetch(FrameClient client,JSONObject photo)throws Exception{
         final File target,partial;
         synchronized(this){
-            if(!owns(photo))return true;target=fileFor(photo);if(target.isFile())return true;maintain();
+            if(!owns(photo))return true;target=fileFor(photo);if(target.isFile())return true;Usage usage=maintain();
             if(!staging.isEmpty()){state="syncing";return false;}
-            if(budget!=requestedBudget||promotedBytes()>CachePolicy.retained(budget)||promotedBytes()+stagingBytes()+MAX_PHOTO_BYTES>budget){state="budget-limited";return false;}
+            if(budget!=requestedBudget||usage.retained>CachePolicy.retained(budget)||usage.retained+usage.staging+MAX_PHOTO_BYTES>budget){state="budget-limited";return false;}
             if(!CachePolicy.canWrite(directory.getUsableSpace(),1)){state="storage-limited";return false;}
-            if(replacement(photo,entries(),promotedBytes(),observedSizes.getOrDefault(target.getName(),1L))==null){state="budget-limited";return true;}
+            if(replacement(photo,entries(),usage.retained,observedSizes.getOrDefault(target.getName(),1L))==null){state="budget-limited";return true;}
             partial=new File(directory,target.getName()+"."+UUID.randomUUID()+".part");if(!CacheLiveFiles.stage(directory,partial)){state="syncing";return false;}staging.add(partial.getName());
         }
         try{
@@ -222,13 +237,13 @@ final class PhotoStore {
             int sample=1;while(options.outWidth/sample>2560||options.outHeight/sample>1600)sample*=2;options.inJustDecodeBounds=false;options.inSampleSize=sample;options.inPreferredConfig=Bitmap.Config.RGB_565;
             Bitmap verified=BitmapFactory.decodeFile(partial.getPath(),options);if(verified==null)throw new IOException("A photo could not be decoded safely.");verified.recycle();
             synchronized(this){
-                if(!owns(photo))return true;observedSizes.put(target.getName(),partial.length());maintain();JSONObject wanted=current(photo.optString("id"));List<String> victims=replacement(wanted,entries(),promotedBytes(),partial.length());
-                if(budget!=requestedBudget||promotedBytes()+stagingBytes()>budget){state="budget-limited";return false;}
+                if(!owns(photo))return true;observedSizes.put(target.getName(),partial.length());Usage usage=maintain();JSONObject wanted=current(photo.optString("id"));List<String> victims=replacement(wanted,entries(),usage.retained,partial.length());
+                if(budget!=requestedBudget||usage.retained+usage.staging>budget){state="budget-limited";return false;}
                 if(victims==null){state="budget-limited";return true;}
                 StorageGate.require(directory,0);
                 // Promotion must succeed before any replacement victim is removed. A crash here retains both verified photos within the total budget.
                 if(!partial.renameTo(target))throw new IOException("The photo could not be saved.");
-                for(String key:victims)new File(directory,key).delete();retryAfter.remove(target.getName());maintain();return true;
+                for(String key:victims)new File(directory,key).delete();retryAfter.remove(target.getName());return true;
             }
         }catch(StorageGate.Full full){synchronized(this){state="storage-limited";}return false;}
         finally{synchronized(this){staging.remove(partial.getName());CacheLiveFiles.releaseStage(directory,partial);if(partial.exists())partial.delete();maintain();}}

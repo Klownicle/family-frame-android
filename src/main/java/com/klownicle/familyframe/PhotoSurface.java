@@ -27,21 +27,27 @@ final class PhotoSurface extends FrameLayout {
     private PhotoZoom zoom;
     private boolean pinched,panned;
     private float lastX,lastY,downX,downY;
-    boolean interacting(){return touchOwned;}
+    private int pendingSwipe;
+    private static void trace(String state){if(android.util.Log.isLoggable("FamilyFrameGesture",android.util.Log.DEBUG))android.util.Log.d("FamilyFrameGesture",state);}
+    boolean interacting(){return touchOwned||pendingSwipe!=0;}
     void gestures(Gestures value){cancelGesture();gestures=value;}
-    void cancelGesture(){if(gesture!=null)gesture.cancel();touchOwned=false;}
+    void cancelGesture(){if(touchOwned)trace("Gesture cancelled by lifecycle or display change.");if(gesture!=null)gesture.cancel();touchOwned=false;pendingSwipe=0;if(front!=null){front.animate().cancel();front.setTranslationX(0);}}
+    private void returnSwipe(){pendingSwipe=0;front.animate().cancel();front.animate().translationX(0).setDuration(180).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();}
     @Override public boolean onTouchEvent(MotionEvent event){
         int action=event.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){
+            if(pendingSwipe!=0)return true;
             touchOwned=gestures!=null&&gestures.available()&&gestures.mayBegin(event.getX(),event.getY());
+            trace(touchOwned?"Touch accepted.":"Touch unavailable or over controls.");
             if(!touchOwned)return false;
+            pendingSwipe=0;finishTransition();front.setTranslationX(0);
             pinched=false;panned=false;downX=lastX=event.getX();downY=lastY=event.getY();pinch.onTouchEvent(event);
-            gesture.begin(event.getX(),event.getY(),ViewConfiguration.get(getContext()).getScaledTouchSlop(),Math.max(FrameUi.dp(getContext(),48),getWidth()*.06f));return true;
+            gesture.begin(event.getX(),event.getY(),ViewConfiguration.get(getContext()).getScaledTouchSlop(),Math.max(FrameUi.dp(getContext(),72),getWidth()*.18f));return true;
         }
         if(!touchOwned)return false;
-        if(gestures==null||!gestures.available()){cancelGesture();touchOwned=false;return true;}
+        if(gestures==null||!gestures.available()){trace("Photo became unavailable during gesture.");cancelGesture();touchOwned=false;return true;}
         pinch.onTouchEvent(event);
-        if(action==MotionEvent.ACTION_POINTER_DOWN||action==MotionEvent.ACTION_POINTER_UP){pinched=true;gesture.cancel();}
+        if(action==MotionEvent.ACTION_POINTER_DOWN||action==MotionEvent.ACTION_POINTER_UP){pinched=true;gesture.cancel();front.setTranslationX(0);}
         else if(action==MotionEvent.ACTION_MOVE){
             if(zoom!=null&&zoom.canPan()&&!pinched&&event.getPointerCount()==1){
                 float slop=ViewConfiguration.get(getContext()).getScaledTouchSlop();
@@ -49,13 +55,16 @@ final class PhotoSurface extends FrameLayout {
             }
             lastX=event.getX();lastY=event.getY();
             for(int i=0;i<event.getHistorySize();i++)gesture.move(event.getHistoricalX(i),event.getHistoricalY(i),event.getPointerCount());gesture.move(event.getX(),event.getY(),event.getPointerCount());
+            if(!pinched&&!panned)front.setTranslationX(Math.max(-getWidth(),Math.min(getWidth(),gesture.offset(event.getX(),event.getY(),event.getPointerCount()))));
         }
         else if(action==MotionEvent.ACTION_UP){
             PhotoGesture.Action result=gesture.end(event.getX(),event.getY(),event.getPointerCount());touchOwned=false;
-            if(pinched||panned)gestures.interacted();
+            trace("Release: "+result+", pinch="+pinched+", pan="+panned+", shifted="+(front.getTranslationX()!=0));
+            if(pinched||panned){returnSwipe();gestures.interacted();}
             else if(result==PhotoGesture.Action.TAP)performClick();
-            else if(result==PhotoGesture.Action.NEXT||result==PhotoGesture.Action.PREVIOUS)gestures.navigate(result==PhotoGesture.Action.NEXT?1:-1);
-        }else if(action==MotionEvent.ACTION_CANCEL){cancelGesture();touchOwned=false;}
+            else if(result==PhotoGesture.Action.NEXT||result==PhotoGesture.Action.PREVIOUS){pendingSwipe=result==PhotoGesture.Action.NEXT?1:-1;final int direction=pendingSwipe;gestures.navigate(direction);postDelayed(()->{if(pendingSwipe==direction&&!touchOwned)returnSwipe();},2000);}
+            else {returnSwipe();gestures.interacted();}
+        }else if(action==MotionEvent.ACTION_CANCEL){gesture.cancel();touchOwned=false;returnSwipe();}
         return true;
     }
     @Override public boolean performClick(){if(gestures==null||!gestures.available())return false;return super.performClick();}
@@ -105,13 +114,14 @@ final class PhotoSurface extends FrameLayout {
         view.setImageMatrix(matrix);
     }
     void show(Bitmap bitmap,FocusRegion focus,boolean fade,long deadline,boolean paused){
-        cancelGesture();touchOwned=false;zoom=null;finishTransition();Bitmap old=current;ImageView oldFront=front;front=back;back=oldFront;front.bringToFront();front.setImageBitmap(bitmap);front.setTag(focus);current=bitmap;retiring=old;
+        int swipe=pendingSwipe;float offset=front.getTranslationX();cancelGesture();touchOwned=false;zoom=null;finishTransition();Bitmap old=current;ImageView oldFront=front;front=back;back=oldFront;front.bringToFront();front.setImageBitmap(bitmap);front.setTag(focus);current=bitmap;retiring=old;
         countdown.rendered(SystemClock.elapsedRealtime(),deadline,paused);invalidateCountdown();scheduleCountdown();
         transform(front);transform(back);
-        if(old==null||!fade){front.setAlpha(1f);finishTransition();return;}
+        if(old==null||!fade&&swipe==0){front.setAlpha(1f);finishTransition();return;}
+        if(swipe!=0){front.setAlpha(1f);front.setTranslationX(offset+(swipe>0?getWidth():-getWidth()));back.setTranslationX(offset);final long token=++transition;back.animate().translationX(swipe>0?-getWidth():getWidth()).setDuration(230).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();front.animate().translationX(0).setDuration(230).setInterpolator(new android.view.animation.DecelerateInterpolator()).withEndAction(()->{if(token==transition)finishTransition();}).start();return;}
         front.setAlpha(0f);final long token=++transition;
         front.animate().alpha(1f).setDuration(320).withEndAction(()->{if(token==transition)finishTransition();}).start();
     }
-    void finishTransition(){transition++;front.animate().cancel();back.animate().cancel();front.setAlpha(1f);back.setImageDrawable(null);back.setTag(null);if(retiring!=null){retiring.recycle();retiring=null;}}
+    void finishTransition(){transition++;front.animate().cancel();back.animate().cancel();if(!touchOwned&&pendingSwipe==0)front.setTranslationX(0);back.setTranslationX(0);front.setAlpha(1f);back.setImageDrawable(null);back.setTag(null);if(retiring!=null){retiring.recycle();retiring=null;}}
     void clear(){cancelGesture();touchOwned=false;zoom=null;stopCountdown();countdown.clear();finishTransition();front.setImageDrawable(null);front.setTag(null);if(current!=null){current.recycle();current=null;}invalidateCountdown();}
 }

@@ -50,6 +50,10 @@ final class FrameClient {
         } finally { if(connection!=null)connection.disconnect(); }
     }
 
+    void uploadPng(String path,byte[] png)throws Exception{
+        if(png.length>2*1024*1024)throw new IOException("Screenshot is too large.");HttpURLConnection connection=open(path,"POST",true);
+        try{connection.setDoOutput(true);connection.setRequestProperty("Content-Type","image/png");connection.setFixedLengthStreamingMode(png.length);try(OutputStream out=connection.getOutputStream()){out.write(png);}check(connection.getResponseCode());}finally{connection.disconnect();}
+    }
     void download(String path,File destination,long maximum,boolean imageOnly)throws Exception{
         synchronized(StorageGate.WRITER){downloadLocked(path,destination,maximum,imageOnly);}
     }

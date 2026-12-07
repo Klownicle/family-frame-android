@@ -14,7 +14,7 @@ import javax.net.ssl.HttpsURLConnection;
 final class DeviceClock {
     static final class Sample {final long millis;final String source;Sample(long millis,String source){this.millis=millis;this.source=source;}}
     static Sample fetch()throws Exception{
-        for(String server:new String[]{"time.nist.gov","time.cloudflare.com"})try{
+        for(String server:new String[]{"162.159.200.1","162.159.200.123","time.nist.gov","time.cloudflare.com"})try{
             byte[] request=ClockPolicy.request(new SecureRandom()),buffer=new byte[512];
             try(DatagramSocket socket=new DatagramSocket()){
                 socket.connect(InetAddress.getByName(server),123);socket.setSoTimeout(3500);long started=SystemClock.elapsedRealtime();

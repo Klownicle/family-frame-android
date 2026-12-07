@@ -16,6 +16,10 @@ final class PhotoGesture {
         if(dx*dx+dy*dy>slop*slop)tap=false;
         if(dy>slop&&dy>dx*1.2f)cancel();
     }
+    float offset(float x,float y,int pointers){
+        move(x,y,pointers);float dx=x-startX,dy=Math.abs(y-startY);
+        return active&&!tap&&Math.abs(dx)>=dy*1.2f?dx:0;
+    }
     Action end(float x,float y,int pointers){
         move(x,y,pointers);if(!active)return Action.NONE;
         float dx=x-startX,dy=Math.abs(y-startY);Action result=Action.NONE;
