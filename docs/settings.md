@@ -110,3 +110,7 @@ About & controls → Device information shows chipset and board, also reported t
 ## Today photo order
 
 Slideshow configuration includes Today. It cycles through the current date's assigned captures in time order, includes Camera uploads only when shared, and waits when the day has no photos. The frame time zone and full year/month/day apply. See [Today behavior and offline handling](today-playback.md).
+
+## Alternate Libraries
+
+Slideshow configuration includes Alternate Libraries: Off (mix), Daily, Weekly and Monthly. Play one enabled shared account library per frame-local calendar period while preserving the main offline sample. All Photo orders apply within that library. See [calendar rotation, offline handling and rollout](alternate-libraries.md).
