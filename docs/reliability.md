@@ -54,3 +54,5 @@ APK signers available. Do not replace the red firmware boot splash as a cosmetic
 ## Backlight sleep
 
 App0.10.0 uses the stock frame's guarded backlight control while Android stays awake. A pipe-owned root helper has an eight-second lease and restoration checks; no system suspend is used. See [sleep, touch wake and limits](backlight-sleep.md).
+
+Version0.10.1 uses PWM capability checks instead of firmware-build matching and fixes the registered-frame startup placeholder during sleep. See backlight-sleep.md.
