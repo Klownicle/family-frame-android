@@ -90,14 +90,15 @@ public final class MainActivity extends Activity {
     private WifiPage wifiPage;
     private PhotoSurface picture;
     private LinearLayout controls, header, empty;
-    private TextView details, badge, title, emptyTitle, emptyNote, sleepCover;
+    private TextView details, badge, title, emptyTitle, emptyNote;
     private Button emptySetup;
     private FrameUi.IconButton pauseButton;
     private volatile String currentId = "", syncError = "", lastSync = "";
     private String renderedId="",renderedCollection="";
     private JSONObject renderedPhoto;
     private volatile boolean sleeping, destroyed;
-    private boolean paused, setupOpen;
+    private boolean paused, setupOpen, wakeTouch;
+    private BacklightControl backlight;
     private long nextPhotoAt, controlsUntil, wakeUntil;
     private final RenderGate renderGate=new RenderGate();
     private final SlideshowTouch slideshowTouch=new SlideshowTouch();
@@ -130,6 +131,7 @@ public final class MainActivity extends Activity {
             public CoalescingSync.Cancellation schedule(Runnable task,long delay){ScheduledFuture<?> future=workers.schedule(task,delay,TimeUnit.MILLISECONDS);return ()->future.cancel(false);}
         },()->sync(),2000);
         buildSlideshow();
+        backlight=new BacklightControl(this);
         applyDisplaySettings();showPhoto(1);hideControls();
         initialSetupPending=config==null||config.deviceToken.isEmpty();
         if(startupWifi==null)startupWifi=new StartupWifi(SystemClock.elapsedRealtime());
@@ -148,12 +150,14 @@ public final class MainActivity extends Activity {
         ui.post(tick);
     }
 
-    @Override protected void onResume() { super.onResume();if(store!=null&&!store.active()){recreate();return;} resumed=true;immersive();refreshCountdown();requestSync(750);if(vpnRecovery!=null)vpnRecovery.resume(); }
-    @Override protected void onPause(){resumed=false;refreshCountdown();if(startupWifiDialog!=null)startupWifiDialog.dismiss();if(startupUpdateDialog!=null)startupUpdateDialog.dismiss();if(vpnRecovery!=null)vpnRecovery.pause();super.onPause();}
+    @Override protected void onResume() { super.onResume();if(store!=null&&!store.active()){recreate();return;} resumed=true;immersive();updateSleep();refreshCountdown();requestSync(750);if(vpnRecovery!=null)vpnRecovery.resume(); }
+    @Override protected void onPause(){resumed=false;wakeTouch=false;updateSleep();refreshCountdown();if(startupWifiDialog!=null)startupWifiDialog.dismiss();if(startupUpdateDialog!=null)startupUpdateDialog.dismiss();if(vpnRecovery!=null)vpnRecovery.pause();super.onPause();}
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);if(root!=null){closeSettings();showControls();}}
-    @Override public void onWindowFocusChanged(boolean focused) { super.onWindowFocusChanged(focused); if (focused) immersive();refreshCountdown(); }
+    @Override public void onWindowFocusChanged(boolean focused) { super.onWindowFocusChanged(focused); if (focused) immersive();updateSleep();refreshCountdown(); }
     @Override public boolean dispatchTouchEvent(MotionEvent event){
         int action=event.getActionMasked();
+        if(wakeTouch){if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)wakeTouch=false;return true;}
+        if(action==MotionEvent.ACTION_DOWN&&sleeping){wakeTouch=true;wakeUntil=SleepPolicy.wakeUntil(SystemClock.elapsedRealtime(),effectiveInt("sleepWakeMinutes",1,1,30));updateSleep();showControls();return true;}
         if(action==MotionEvent.ACTION_DOWN)settingsTouching=true;
         if(action==MotionEvent.ACTION_DOWN){
             slideshowTouch.begin(resumed&&hasWindowFocus()&&settingsPage==null&&!setupOpen&&!sleeping&&!hideDialogOpen);
@@ -165,7 +169,7 @@ public final class MainActivity extends Activity {
         if(wifiPage!=null)wifiPage.close();if(hiddenGallery!=null)hiddenGallery.close();if(cachedLibrary!=null)cachedLibrary.close();
         destroyed = true;syncProgress.close();if(hideConfirmation!=null)hideConfirmation.dismiss();if(store!=null)store.retire();if(startupWifiDialog!=null)startupWifiDialog.dismiss();if(startupUpdateDialog!=null)startupUpdateDialog.dismiss(); generation.incrementAndGet();
         if(syncRequests!=null)syncRequests.close();
-        if(vpnRecovery!=null)vpnRecovery.close();if(remoteSupport!=null)remoteSupport.close();
+        if(backlight!=null)backlight.close();if(vpnRecovery!=null)vpnRecovery.close();if(remoteSupport!=null)remoteSupport.close();
         if(connectivity!=null&&networkCallback!=null){try{connectivity.unregisterNetworkCallback(networkCallback);}catch(Exception ignored){}networkCallback=null;}
         ui.removeCallbacksAndMessages(null); workers.shutdownNow();clockWorker.shutdownNow();
         clearPhoto();super.onDestroy();
@@ -259,9 +263,7 @@ public final class MainActivity extends Activity {
         FrameLayout.LayoutParams controlParams=new FrameLayout.LayoutParams(dp(348),dp(80),Gravity.BOTTOM|Gravity.RIGHT);controlParams.rightMargin=dp(28);controlParams.bottomMargin=dp(28);slideshow.addView(controls,controlParams);
         infoOverlay=new InfoOverlay(this);FrameLayout.LayoutParams infoParams=new FrameLayout.LayoutParams(-1,-1);slideshow.addView(infoOverlay,infoParams);infoOverlay.onTap(()->{if(controls.getVisibility()==View.VISIBLE)hideControls();else showControls();});
         hideButton=new FrameUi.IconButton(this,"hide","Hide this image",()->confirmHide());hideButton.setBackground(FrameUi.touchBackground(this,0xE0202B2D,16,false));FrameLayout.LayoutParams hideParams=new FrameLayout.LayoutParams(dp(64),dp(64),Gravity.TOP|Gravity.RIGHT);hideParams.rightMargin=dp(28);hideParams.topMargin=dp(24);slideshow.addView(hideButton,hideParams);
-        sleepCover=label("Sleeping\nTap to wake for 15 minutes",22,MUTED); sleepCover.setGravity(Gravity.CENTER); sleepCover.setBackgroundColor(Color.BLACK); sleepCover.setVisibility(View.GONE);
-        sleepCover.setOnClickListener(v -> { wakeUntil=SystemClock.elapsedRealtime()+15*60*1000; updateSleep(); showControls(); });
-        slideshow.addView(sleepCover,new FrameLayout.LayoutParams(-1,-1));
+
     }
 
     private void addControl(View control){controls.addView(control,new LinearLayout.LayoutParams(dp(80),dp(64)));}
@@ -293,6 +295,7 @@ public final class MainActivity extends Activity {
         playbackMode=chosen.has("_onlineScope")?"online":"offline";renderPhoto(chosen);
     }
     private void showPhoto(int direction) {
+        if(sleeping)return;
         resetDeadline(false);renderGate.begin(renderedId,previousPhotos,forwardPhotos);
         Deque<String> history=direction<0?previousPhotos:forwardPhotos;
         while(!history.isEmpty()){
@@ -335,7 +338,7 @@ public final class MainActivity extends Activity {
             } catch(Exception ignored) { }
             final Bitmap ready=decoded;final boolean hadLease=acquired;
             ui.post(()->{
-                if(destroyed || !renderGate.current(request) || !store.active() || !cacheEpoch.equals(store.generation()) || !collection.equals(store.collectionId()) || !store.contains(id)||!playbackAllows(chosen)||disabledSources().contains(chosen.optString("sourceId"))){if(ready!=null)ready.recycle();return;}
+                if(destroyed || sleeping || !renderGate.current(request) || !store.active() || !cacheEpoch.equals(store.generation()) || !collection.equals(store.collectionId()) || !store.contains(id)||!playbackAllows(chosen)||disabledSources().contains(chosen.optString("sourceId"))){if(ready!=null)ready.recycle();return;}
                 if(!hadLease||!store.canDisplay(chosen)){
                     if(ready!=null)ready.recycle();JSONObject latest=store.availablePhoto(id);
                     if(latest!=null)renderPhoto(latest);
@@ -543,7 +546,7 @@ public final class MainActivity extends Activity {
             }
             state.put("lastSyncAt",lastSync.isEmpty()?JSONObject.NULL:lastSync);state.put("currentPhotoId",currentId.isEmpty()?JSONObject.NULL:currentId);
             PhotoStore.Snapshot disk=store.snapshot(syncing.get());boolean coherent=DisplayText.coherentStorage(disk.total,disk.available,disk.photos,disk.staging);state.put("storageTotalBytes",coherent?disk.total:JSONObject.NULL);state.put("storageAvailableBytes",coherent?disk.available:JSONObject.NULL);state.put("photoBytes",coherent?disk.photos:JSONObject.NULL);state.put("photoStagingBytes",coherent?disk.staging:JSONObject.NULL);state.put("cacheBudgetBytes",disk.budget);state.put("cacheState",coherent?disk.state:"unknown");
-            state.put("weatherError",sharedSettings.snapshot().optBoolean("showWeather")&&!weatherStatus.isEmpty()&&weatherStatus.startsWith("Weather unavailable")?weatherStatus:JSONObject.NULL);state.put("isSleeping",sleeping);state.put("freeBytes",getFilesDir().getUsableSpace());String issue=syncError.isEmpty()&&vpnRecovery!=null?vpnRecovery.status():syncError;state.put("error",issue.isEmpty()?JSONObject.NULL:issue);
+            state.put("weatherError",sharedSettings.snapshot().optBoolean("showWeather")&&!weatherStatus.isEmpty()&&weatherStatus.startsWith("Weather unavailable")?weatherStatus:JSONObject.NULL);state.put("isSleeping",sleeping);state.put("freeBytes",getFilesDir().getUsableSpace());String issue=syncError.isEmpty()&&vpnRecovery!=null?vpnRecovery.status():syncError;if(issue.isEmpty()&&backlight!=null)issue=backlight.status();state.put("error",issue.isEmpty()?JSONObject.NULL:issue);
             new FrameClient(active).json("/api/frame/heartbeat",state,true);serverContact(session);
         } catch(Exception ignored) {serverFailure(session,requestStarted);}
     }
@@ -563,27 +566,28 @@ public final class MainActivity extends Activity {
         edit.apply();
     }
     private void applyDisplaySettings() {
-        WindowManager.LayoutParams attributes=getWindow().getAttributes();attributes.screenBrightness=sleeping?.01f:Math.max(.01f,effectiveInt("brightness",75,0,100)/100f);getWindow().setAttributes(attributes);
+        WindowManager.LayoutParams attributes=getWindow().getAttributes();attributes.screenBrightness=Math.max(.01f,effectiveInt("brightness",75,0,100)/100f);getWindow().setAttributes(attributes);
         AudioManager audio=(AudioManager)getSystemService(AUDIO_SERVICE);int volume=effectiveInt("volume",30,0,100);
         try{audio.setStreamVolume(AudioManager.STREAM_MUSIC,Math.round(audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)*volume/100f),0);}catch(SecurityException ignored){}
     }
     private void updateSleep() {
-        String start=effectiveString("sleepStart","22:00"),end=effectiveString("sleepEnd","07:00");boolean shouldSleep=false;
-        if(config!=null&&store.manifest().has("settings")&&!start.equals(end)&&SystemClock.elapsedRealtime()>wakeUntil&&!setupOpen&&settingsPage==null) {
-            try {
-                Calendar now=Calendar.getInstance(TimeZone.getTimeZone(settings().optString("timezone","America/New_York")));
-                int minute=now.get(Calendar.HOUR_OF_DAY)*60+now.get(Calendar.MINUTE),a=minute(start),b=minute(end);
-                shouldSleep=a<b?(minute>=a&&minute<b):(minute>=a||minute<b);
-            }catch(Exception ignored){}
+        if(picture==null)return;
+        boolean interactive=resumed&&hasWindowFocus()&&!setupOpen&&settingsPage==null;
+        boolean scheduled=clockReady&&config!=null&&store.manifest().has("settings")&&SleepPolicy.scheduled(effectiveString("sleepStart","22:00"),effectiveString("sleepEnd","07:00"),effectiveString("timezone","America/New_York"),System.currentTimeMillis());
+        boolean shouldSleep=SleepPolicy.asleep(scheduled,interactive,SystemClock.elapsedRealtime(),wakeUntil);
+        if(shouldSleep!=sleeping){
+            sleeping=shouldSleep;
+            if(sleeping){renderGate.next();onlineSelectionPending=false;slideshowTouch.end();picture.cancelGesture();picture.pauseCountdown();picture.finishTransition();hideControls();}
+            resetDeadline();
         }
-        if(shouldSleep!=sleeping){sleeping=shouldSleep;sleepCover.setVisibility(sleeping?View.VISIBLE:View.GONE);applyDisplaySettings();resetDeadline();}
+        if(backlight!=null)backlight.request(resumed&&hasWindowFocus(),sleeping);
         if(updateNotice!=null)updateNotice.setVisibility(sleeping?View.GONE:View.VISIBLE);
         refreshCountdown();
     }
     private int minute(String value) throws Exception { if(!value.matches("(?:[01][0-9]|2[0-3]):[0-5][0-9]"))throw new Exception();String[] p=value.split(":");return Integer.parseInt(p[0])*60+Integer.parseInt(p[1]); }
     private void refreshStatus() {
         boolean online=lastContact>0&&lastContact>=lastServerFailure&&SystemClock.elapsedRealtime()-lastContact<90000;
-        String protection=vpnRecovery==null?"":vpnRecovery.status();
+        String protection=vpnRecovery==null?"":vpnRecovery.status();if(protection.isEmpty()&&backlight!=null)protection=backlight.status();
         SyncProgress.Snapshot status=syncProgress.snapshot();String progress=status.planned?"Syncing photos · "+status.playable+" of "+status.eligible+" saved":"Checking shared photos…";
         String text=config==null?"Not connected":!protection.isEmpty()?protection:syncing.get()?progress:online?("online".equals(playbackMode)?"Online library · "+onlinePlayback.total()+" photos":"Server connected · saved photos"):hasNetworkRoute?"Server unavailable · saved photos":"Offline · saved photos";
         if(!text.contentEquals(badge.getText()))badge.setText(text);
@@ -620,6 +624,8 @@ public final class MainActivity extends Activity {
     private LinearLayout card(LinearLayout parent,String heading){LinearLayout card=FrameUi.card(this);if(!heading.isEmpty()){TextView text=label(heading,21,PAPER);text.setTypeface(null,Typeface.BOLD);marginAdd(card,text,0);}marginAdd(parent,card,12);return card;}
     private void displayPage(LinearLayout body){
         LinearLayout levels=card(body,"Make yourself comfortable");addSlider(levels,"Brightness","brightness",75);addSlider(levels,"Volume","volume",30);
+        choice(levels,"Touch-wake duration",new String[]{"1 minute","2 minutes","5 minutes","10 minutes","15 minutes","30 minutes"},SleepPolicy.wakeMinutes(effectiveInt("sleepWakeMinutes",1,1,30)),SleepPolicy.WAKE_MINUTES,value->saveSharedSetting("sleepWakeMinutes",Integer.toString(value)));
+        marginAdd(levels,label("During scheduled sleep the backlight is off and playback pauses. Tap once to wake for this duration; the wake tap does not press other controls.",17,MUTED),12);
     }
     private void playbackPage(LinearLayout body){
         LinearLayout photos=card(body,"Photo playback");
@@ -668,7 +674,7 @@ public final class MainActivity extends Activity {
         LinearLayout times=card(body,"A quiet end to the day");TextView schedule=label(effectiveString("sleepStart","22:00")+"  —  "+effectiveString("sleepEnd","07:00"),46,PAPER);marginAdd(times,schedule,22);
         marginAdd(times,label("Timezone: "+settings().optString("timezone","America/New_York"),19,MUTED),12);
         marginAdd(times,button("Change sleep hours",()->showSleepEditor()),28);
-        LinearLayout info=card(body,"Always ready for a visit");marginAdd(info,label("Sleep shows a dim black screen during these hours. Tap the frame to wake it for 15 minutes. Set matching sleep and wake times to keep photos on all day.",20,MUTED),12);
+        LinearLayout info=card(body,"Always ready for a visit");marginAdd(info,label("Sleep switches the backlight off and pauses playback while Android stays awake. Tap to wake temporarily; choose the duration in Display & sound (default 1 minute). The display returns at the scheduled wake time. Matching sleep and wake times disable scheduled sleep.",20,MUTED),12);
     }
     private void storagePage(LinearLayout body,View page){
         LinearLayout disk=card(body,"Storage at a glance");TextView capacity=label("Reading storage…",28,PAPER);marginAdd(disk,capacity,12);
