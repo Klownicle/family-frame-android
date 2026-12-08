@@ -34,10 +34,7 @@ guarantee that every cached item must appear before any repeat.
 
 ## Sleep and clock
 
-Sleep defaults to 22:00Ã¢â‚¬â€œ07:00 using the configured timezone; equal start/end disables the
-schedule. The app presents a black/dim screen, not a proven hardware backlight-off state.
-Touch can wake it temporarily for 15 minutes. A completely powered-off device needs physical
-power-on. Date & time offers startup time sync (default On), Sync now, confirmed manual date/time,
+Sleep defaults to 22:00-07:00 in the frame time zone; equal times disable it. App0.10.0 switches the verified hardware backlight off while Android stays awake and slideshow playback pauses. Tap to wake for one minute by default; Display & sound offers 1, 2, 5, 10, 15 or 30 minutes. Scheduled wake restores the light. See [backlight behavior and safeguards](backlight-sleep.md). A completely powered-off device needs physical power-on. Date & time offers startup time sync (default On), Sync now, confirmed manual date/time,
 and timezone. About has certificate/hostname/validity checks. See reliability.md for sources/limits.
 
 ## Wi-Fi and connection

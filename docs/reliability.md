@@ -50,3 +50,7 @@ The foreground VPN guardian protects the selected pinned Rethink/Frameo-blocked 
 Hardware-specific checks fail closed; unsupported firmware is not automatically rooted or patched.
 Always keep original Frameo, the Home rollback command, private controller backup and private
 APK signers available. Do not replace the red firmware boot splash as a cosmetic app update.
+
+## Backlight sleep
+
+App0.10.0 uses the stock frame's guarded backlight control while Android stays awake. A pipe-owned root helper has an eight-second lease and restoration checks; no system suspend is used. See [sleep, touch wake and limits](backlight-sleep.md).
