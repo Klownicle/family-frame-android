@@ -11,6 +11,7 @@ $classes = Join-Path $app 'build\policy-tests'
 $android = Join-Path $SdkRoot "platforms\$CompilePlatform\android.jar"
 [void](New-Item -ItemType Directory -Path $classes -Force)
 $sources = @(
+    (Join-Path $app 'src\main\java\com\klownicle\familyframe\BacklightHardware.java'),
     (Join-Path $app 'src\main\java\com\klownicle\familyframe\SleepPolicy.java'),
     (Join-Path $app 'tests\SleepPolicyTest.java'),
     (Join-Path $app 'src\main\java\com\klownicle\familyframe\OverlayPolicy.java'),

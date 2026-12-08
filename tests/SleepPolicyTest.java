@@ -4,6 +4,11 @@ public class SleepPolicyTest {
  static int count;static void check(boolean value,String why){count++;if(!value)throw new AssertionError(why);}
  static long at(String date){return Instant.parse(date).toEpochMilli();}
  public static void main(String[] args){
+  String power="/sys/devices/platform/backlight/backlight/backlight/bl_power",driver="/sys/bus/platform/drivers/pwm-backlight";
+  check(BacklightHardware.supports(27,power,driver),"Supported PWM control is accepted without a firmware string");
+  check(BacklightHardware.supports(28,power,driver),"Compatible API level does not require a firmware allowlist");
+  check(!BacklightHardware.supports(26,power,driver),"Below-minimum runtime is rejected");
+  check(!BacklightHardware.supports(27,power+"-other",driver)&&!BacklightHardware.supports(27,power,driver+"-other"),"Wrong control/driver remain blocked");
   String zone="America/New_York";
   check(SleepPolicy.scheduled("22:00","07:00",zone,at("2026-12-08T03:00:00Z")),"Night sleep begins inclusively at local 22:00");
   check(SleepPolicy.scheduled("22:00","07:00",zone,at("2026-12-08T11:59:59Z")),"Night sleep crosses midnight");

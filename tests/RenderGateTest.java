@@ -13,6 +13,10 @@ public final class RenderGateTest {
         gate.begin("displayed-A",previous,forward);long accepted=gate.next();gate.commit();previous.addLast("displayed-A");gate.freeze("displayed-B",previous,forward);
         check(previous.peekLast().equals("displayed-A")&&!gate.current(accepted),"Committed transition history is preserved when hiding the newly rendered photo");
         gate.begin("B",previous,forward);long stale=gate.next();long retry=gate.next();check(!gate.current(stale)&&gate.current(retry),"Same-asset revision retry supersedes only prior decode token");gate.commit();
+        RenderGate startup=new RenderGate();Deque<String> startupPrevious=new ArrayDeque<>(),startupForward=new ArrayDeque<>();
+        startup.begin("",startupPrevious,startupForward);long initialDecode=startup.next();startupPrevious.addLast("never-rendered");startup.freeze("",startupPrevious,startupForward);
+        check(!startup.current(initialDecode)&&startupPrevious.isEmpty(),"Sleep before the first bitmap cancels pending startup selection and restores history");
+        startup.begin("",startupPrevious,startupForward);long firstWakeDecode=startup.next();check(startup.current(firstWakeDecode)&&!startup.current(initialDecode),"Wake can accept a fresh first bitmap instead of the canceled startup request");startup.commit();
         System.out.println("Rendered-photo confirmation fence assertions passed: "+checks);
     }
 }
