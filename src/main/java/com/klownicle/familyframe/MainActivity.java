@@ -244,9 +244,10 @@ public final class MainActivity extends Activity {
         empty = column(); empty.setGravity(Gravity.CENTER); empty.setPadding(dp(50),dp(30),dp(50),dp(30));
         empty.setBackgroundColor(INK);
         TextView eyebrow = label("FAMILY FRAME",16,MINT); eyebrow.setLetterSpacing(.18f); empty.addView(eyebrow);
-        emptyTitle = label("A little closer to home.",38,PAPER); emptyTitle.setGravity(Gravity.CENTER); marginAdd(empty,emptyTitle,18);
-        emptyNote = label("Set up your frame to start receiving photos.",20,MUTED); emptyNote.setGravity(Gravity.CENTER); marginAdd(empty,emptyNote,12);
-        emptySetup = button("Set up this frame", () -> {if(config==null||config.deviceToken.isEmpty())showSetup();else {showSettings();showSection("libraries",false);}}); marginAdd(empty,emptySetup,28);
+        boolean connected=config!=null&&!config.deviceToken.isEmpty();
+        emptyTitle = label(connected?"Loading your photos...":"A little closer to home.",38,PAPER); emptyTitle.setGravity(Gravity.CENTER); marginAdd(empty,emptyTitle,18);
+        emptyNote = label(connected?"Your saved connection is ready. Photos will appear when playback resumes.":"Set up your frame to start receiving photos.",20,MUTED); emptyNote.setGravity(Gravity.CENTER); marginAdd(empty,emptyNote,12);
+        emptySetup = button(connected?"Slideshow settings":"Set up this frame", () -> {if(config==null||config.deviceToken.isEmpty())showSetup();else {showSettings();showSection("libraries",false);}}); marginAdd(empty,emptySetup,28);
         slideshow.addView(empty,new FrameLayout.LayoutParams(-1,-1));
         empty.setOnClickListener(v -> showControls());
         details=label("",21,PAPER);details.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);details.setPadding(dp(22),dp(14),dp(22),dp(14));details.setMaxLines(2);details.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -577,8 +578,9 @@ public final class MainActivity extends Activity {
         boolean shouldSleep=SleepPolicy.asleep(scheduled,interactive,SystemClock.elapsedRealtime(),wakeUntil);
         if(shouldSleep!=sleeping){
             sleeping=shouldSleep;
-            if(sleeping){renderGate.next();onlineSelectionPending=false;slideshowTouch.end();picture.cancelGesture();picture.pauseCountdown();picture.finishTransition();hideControls();}
+            if(sleeping){renderGate.freeze(renderedId,previousPhotos,forwardPhotos);currentId=renderedId;onlineSelectionPending=false;slideshowTouch.end();picture.cancelGesture();picture.pauseCountdown();picture.finishTransition();hideControls();}
             resetDeadline();
+            if(!sleeping&&interactive&&renderedPhoto==null)showPhoto(1);
         }
         if(backlight!=null)backlight.request(resumed&&hasWindowFocus(),sleeping);
         if(updateNotice!=null)updateNotice.setVisibility(sleeping?View.GONE:View.VISIBLE);

@@ -17,8 +17,8 @@ public final class RootBacklightGuard {
         boolean owner=false;
         try{
             boolean restoreOnly=args.length==1&&"restore".equals(args[0]);
-            if(Process.myUid()!=0||!(args.length==0||restoreOnly)||Build.VERSION.SDK_INT!=27||!"rockchip/rk3326_go/rk3326_go:8.1.0/OC/025023:user/release-keys".equals(Build.FINGERPRINT))throw new IOException();
-            if(!POWER.getCanonicalPath().equals("/sys/devices/platform/backlight/backlight/backlight/bl_power")||!new File("/sys/class/backlight/backlight/device/driver").getCanonicalPath().equals("/sys/bus/platform/drivers/pwm-backlight"))throw new IOException();
+            if(Process.myUid()!=0||!(args.length==0||restoreOnly)||!BacklightHardware.supports(Build.VERSION.SDK_INT,POWER.getCanonicalPath(),new File("/sys/class/backlight/backlight/device/driver").getCanonicalPath())||!POWER.canRead()||!POWER.canWrite())throw new IOException();
+            try(BufferedReader value=new BufferedReader(new FileReader(POWER))){String state=value.readLine();if(!"0".equals(state)&&!"4".equals(state))throw new IOException();}
             File lockFile=new File("/data/local/tmp/family-frame-backlight.lock");if(!lockFile.getCanonicalPath().equals(lockFile.getPath()))throw new IOException();
             try(RandomAccessFile lockHandle=new RandomAccessFile(lockFile,"rw");FileLock lock=lockHandle.getChannel().tryLock()){
                 if(lock==null)throw new IOException();owner=true;
