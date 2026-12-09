@@ -20,6 +20,10 @@ public final class PhotoZoomTest {
         PhotoZoom landscape=new PhotoZoom(1600,900,1280,800,.8888889f,-71.1111f,0);
         landscape.zoom(.001f,640,400);check(near(landscape.scale,.8f)&&near(landscape.y,40),"Landscape pinch shows full image without stretching");
         PhotoZoom nextPhoto=new PhotoZoom(600,1200,1280,800,1280f/600,0,800-1200*(1280f/600));check(nextPhoto.scale>portrait.scale||near(nextPhoto.scale,1280f/600),"Next photo gets its original Fit/Fill viewport");
+        PhotoZoom filled=new PhotoZoom(600,1200,1280,800,1280f/600,0,800-1200*(1280f/600));check(filled.canPanVertical(),"Filled portrait supports vertical inspection without pinch");filled.pan(0,10000);check(near(filled.y,0),"Downward drag can reveal the top from default Bottom fill");filled.pan(0,-10000);check(near(filled.y,800-1200*filled.scale),"Upward drag reveals bottom and clamps to photo edge");
+        check(PhotoZoom.verticalDrag(5,40,8)&&!PhotoZoom.verticalDrag(40,5,8)&&!PhotoZoom.verticalDrag(40,40,8)&&!PhotoZoom.verticalDrag(0,5,8),"Vertical intent rejects horizontal, ambiguous and below-slop movement");
+        PhotoTransform top=PhotoTransform.calculate(600,1200,1280,800,true,null,true),bottom=PhotoTransform.calculate(600,1200,1280,800,true,null,false);check(near(top.y,0)&&near(bottom.y,800-1200*bottom.scale)&&near(top.scale,bottom.scale),"Top/Bottom defaults change alignment without stretching");
+        PhotoTransform fitted=PhotoTransform.calculate(600,1200,1280,800,false,null,true);check(near(fitted.x,440)&&near(fitted.y,0),"Fit remains centered regardless of default Fill alignment");
         System.out.println("Passed "+checks+" pinch viewport assertions.");
     }
 }

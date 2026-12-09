@@ -11,6 +11,10 @@ $classes = Join-Path $app 'build\policy-tests'
 $android = Join-Path $SdkRoot "platforms\$CompilePlatform\android.jar"
 [void](New-Item -ItemType Directory -Path $classes -Force)
 $sources = @(
+    (Join-Path $app 'src\main\java\com\klownicle\familyframe\DimmingPolicy.java'),
+    (Join-Path $app 'src\main\java\com\klownicle\familyframe\DisplaySettings.java'),
+    (Join-Path $app 'src\main\java\com\klownicle\familyframe\LibraryTogglePolicy.java'),
+    (Join-Path $app 'tests\DimmingPolicyTest.java'),
     (Join-Path $app 'src\main\java\com\klownicle\familyframe\BacklightHardware.java'),
     (Join-Path $app 'src\main\java\com\klownicle\familyframe\SleepPolicy.java'),
     (Join-Path $app 'tests\SleepPolicyTest.java'),
@@ -129,3 +133,6 @@ if($LASTEXITCODE -ne 0){throw 'Clock/weather presentation policies failed.'}
 
 & (Join-Path $JavaBin 'java.exe') -cp "$classes;$android" com.klownicle.familyframe.SleepPolicyTest
 if($LASTEXITCODE -ne 0){throw 'Sleep policy tests failed.'}
+
+& (Join-Path $JavaBin 'java.exe') -cp "$classes;$android" com.klownicle.familyframe.DimmingPolicyTest
+if($LASTEXITCODE -ne 0){throw 'Dimming policy tests failed.'}
