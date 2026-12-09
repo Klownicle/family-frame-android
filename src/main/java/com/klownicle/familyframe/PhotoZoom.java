@@ -17,6 +17,8 @@ final class PhotoZoom {
     }
     void pan(float dx,float dy){if(!finite(dx)||!finite(dy))return;x+=dx;y+=dy;clamp();}
     boolean canPan(){return iw*scale>vw+.5f||ih*scale>vh+.5f;}
+    boolean canPanVertical(){return ih*scale>vh+.5f;}
+    static boolean verticalDrag(float dx,float dy,float slop){return Math.abs(dy)>slop&&Math.abs(dy)>Math.abs(dx)*1.25f;}
     private void clamp(){x=iw*scale<=vw?(vw-iw*scale)/2:Math.max(vw-iw*scale,Math.min(0,x));y=ih*scale<=vh?(vh-ih*scale)/2:Math.max(vh-ih*scale,Math.min(0,y));}
     private static boolean finite(float value){return !Float.isNaN(value)&&!Float.isInfinite(value);}
 }

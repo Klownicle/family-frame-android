@@ -18,14 +18,14 @@ final class PhotoSurface extends FrameLayout {
     private ImageView front,back;
     private Bitmap current,retiring;
     private long transition;
-    private boolean fill=true;
+    private boolean fill=true,alignTop;
     interface Gestures { boolean available(); boolean mayBegin(float x,float y); void navigate(int direction); void interacted(); }
     private Gestures gestures;
     private final PhotoGesture gesture=new PhotoGesture();
     private boolean touchOwned;
     private ScaleGestureDetector pinch;
     private PhotoZoom zoom;
-    private boolean pinched,panned;
+    private boolean pinched,panned,verticalOnly;
     private float lastX,lastY,downX,downY;
     private int pendingSwipe;
     private static void trace(String state){if(android.util.Log.isLoggable("FamilyFrameGesture",android.util.Log.DEBUG))android.util.Log.d("FamilyFrameGesture",state);}
@@ -49,9 +49,12 @@ final class PhotoSurface extends FrameLayout {
         pinch.onTouchEvent(event);
         if(action==MotionEvent.ACTION_POINTER_DOWN||action==MotionEvent.ACTION_POINTER_UP){pinched=true;gesture.cancel();front.setTranslationX(0);}
         else if(action==MotionEvent.ACTION_MOVE){
+            if(zoom==null&&current!=null&&!pinched&&event.getPointerCount()==1&&PhotoZoom.verticalDrag(event.getX()-downX,event.getY()-downY,ViewConfiguration.get(getContext()).getScaledTouchSlop())){
+                float[] values=new float[9];front.getImageMatrix().getValues(values);PhotoZoom candidate=new PhotoZoom(current.getWidth(),current.getHeight(),getWidth(),getHeight(),values[Matrix.MSCALE_X],values[Matrix.MTRANS_X],values[Matrix.MTRANS_Y]);if(candidate.canPanVertical()){zoom=candidate;verticalOnly=true;}
+            }
             if(zoom!=null&&zoom.canPan()&&!pinched&&event.getPointerCount()==1){
                 float slop=ViewConfiguration.get(getContext()).getScaledTouchSlop();
-                if(panned||Math.hypot(event.getX()-downX,event.getY()-downY)>slop){panned=true;gesture.cancel();zoom.pan(event.getX()-lastX,event.getY()-lastY);applyZoom();}
+                if(panned||(!verticalOnly&&Math.hypot(event.getX()-downX,event.getY()-downY)>slop)||verticalOnly&&PhotoZoom.verticalDrag(event.getX()-downX,event.getY()-downY,slop)){panned=true;gesture.cancel();zoom.pan(verticalOnly?0:event.getX()-lastX,event.getY()-lastY);applyZoom();}
             }
             lastX=event.getX();lastY=event.getY();
             for(int i=0;i<event.getHistorySize();i++)gesture.move(event.getHistoricalX(i),event.getHistoricalY(i),event.getPointerCount());gesture.move(event.getX(),event.getY(),event.getPointerCount());
@@ -75,7 +78,7 @@ final class PhotoSurface extends FrameLayout {
     PhotoSurface(Context context){super(context);back=image();front=image();addView(back,new LayoutParams(-1,-1));addView(front,new LayoutParams(-1,-1));setClickable(true);
         pinch=new ScaleGestureDetector(context,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
             @Override public boolean onScaleBegin(ScaleGestureDetector detector){
-                if(!touchOwned||current==null||getWidth()<=0||getHeight()<=0)return false;finishTransition();gesture.cancel();pinched=true;
+                if(!touchOwned||current==null||getWidth()<=0||getHeight()<=0)return false;finishTransition();gesture.cancel();pinched=true;verticalOnly=false;
                 if(zoom==null){float[] values=new float[9];front.getImageMatrix().getValues(values);zoom=new PhotoZoom(current.getWidth(),current.getHeight(),getWidth(),getHeight(),values[Matrix.MSCALE_X],values[Matrix.MTRANS_X],values[Matrix.MTRANS_Y]);}return true;
             }
             @Override public boolean onScale(ScaleGestureDetector detector){if(zoom==null)return false;zoom.zoom(detector.getScaleFactor(),detector.getFocusX(),detector.getFocusY());applyZoom();return true;}
@@ -85,6 +88,7 @@ final class PhotoSurface extends FrameLayout {
     private void applyZoom(){if(zoom==null)return;Matrix matrix=new Matrix();matrix.setScale(zoom.scale,zoom.scale);matrix.postTranslate(zoom.x,zoom.y);front.setImageMatrix(matrix);}
     private ImageView image(){ImageView view=new ImageView(getContext());view.setScaleType(ImageView.ScaleType.MATRIX);return view;}
     void fill(boolean value){if(fill!=value)zoom=null;fill=value;transform(front);transform(back);}
+    void alignment(String value){boolean top="top".equals(value);if(alignTop==top)return;alignTop=top;zoom=null;transform(front);transform(back);}
     void countdownVisible(boolean visible){if(countdownVisible==visible){scheduleCountdown();return;}countdownVisible=visible;stopCountdown();invalidateCountdown();scheduleCountdown();}
     void pauseCountdown(){countdown.pause(SystemClock.elapsedRealtime());stopCountdown();invalidateCountdown();}
     void resetCountdown(long deadline,boolean paused){countdown.resetDeadline(SystemClock.elapsedRealtime(),deadline,paused);invalidateCountdown();scheduleCountdown();}
@@ -108,7 +112,7 @@ final class PhotoSurface extends FrameLayout {
         Drawable image=view.getDrawable();Matrix matrix=new Matrix();
         if(image!=null){
             PhotoTransform placement=PhotoTransform.calculate(image.getIntrinsicWidth(),image.getIntrinsicHeight(),
-                view.getWidth()-view.getPaddingLeft()-view.getPaddingRight(),view.getHeight()-view.getPaddingTop()-view.getPaddingBottom(),fill,view.getTag() instanceof FocusRegion?(FocusRegion)view.getTag():null);
+                view.getWidth()-view.getPaddingLeft()-view.getPaddingRight(),view.getHeight()-view.getPaddingTop()-view.getPaddingBottom(),fill,view.getTag() instanceof FocusRegion?(FocusRegion)view.getTag():null,alignTop);
             if(placement.valid){matrix.setScale(placement.scale,placement.scale);matrix.postTranslate(placement.x,placement.y);}
         }
         view.setImageMatrix(matrix);

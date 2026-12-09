@@ -99,6 +99,7 @@ public final class MainActivity extends Activity {
     private volatile boolean sleeping, destroyed;
     private boolean paused, setupOpen, wakeTouch;
     private BacklightControl backlight;
+    private DimmingControl dimming;private TextView dimmingStatus;
     private long nextPhotoAt, controlsUntil, wakeUntil;
     private final RenderGate renderGate=new RenderGate();
     private final SlideshowTouch slideshowTouch=new SlideshowTouch();
@@ -110,6 +111,7 @@ public final class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         immersive();
         preferences = getSharedPreferences("display", MODE_PRIVATE);
+        dimming=new DimmingControl(getSharedPreferences("dimming",MODE_PRIVATE));
         maintenancePreferences=getSharedPreferences("maintenance",MODE_PRIVATE);
         store = new PhotoStore(this);
         lastSync = preferences.getString("lastSyncAt", "");
@@ -122,7 +124,7 @@ public final class MainActivity extends Activity {
         store.setBudget(effectiveCacheBudget());
         onlinePlayback=new OnlinePlayback(this,store);
         sharedSettings=new SharedSettingSync(preferences,store,sessionLock,()->config,()->generation.get(),()->{
-            store.setBudget(effectiveCacheBudget());ui.post(()->{if(destroyed)return;applyDisplaySettings();picture.fill("cover".equals(effectiveString("fit","cover")));resetDeadline();updateSleep();if(renderedPhoto!=null)updateDetails(renderedPhoto);settingsRefreshPending=true;});pollWeather();
+            store.setBudget(effectiveCacheBudget());ui.post(()->{if(destroyed)return;applyDisplaySettings();picture.fill("cover".equals(effectiveString("fit","cover")));picture.alignment(effectiveString("photoAlignment","bottom"));resetDeadline();updateSleep();if(renderedPhoto!=null)updateDetails(renderedPhoto);settingsRefreshPending=true;});pollWeather();
         });
         workers.scheduleWithFixedDelay(()->sharedSettings.sync(),1,10,TimeUnit.SECONDS);
         newPhotos.seed(store.collectionId(),photoIds(store.all()),store.manifest().has("frameId"));
@@ -198,8 +200,8 @@ public final class MainActivity extends Activity {
 
     private final Runnable tick = new Runnable() { public void run() {
         if (destroyed) return;
-        if(settingsRefreshPending&&!settingsTouching&&(geographicPage==null||!geographicPage.editing())){settingsRefreshPending=false;if(dateTimePage!=null)dateTimePage.shared(sharedSettings.snapshot());if(settingsPage!=null&&Arrays.asList("display","libraries","geographic","sleep","storage","memories").contains(settingsPage.getTag()))showSection((String)settingsPage.getTag(),false);}
-        updateSleep();
+        if(settingsRefreshPending&&!settingsTouching&&(geographicPage==null||!geographicPage.editing())){settingsRefreshPending=false;if(dateTimePage!=null)dateTimePage.shared(sharedSettings.snapshot());if(settingsPage!=null&&Arrays.asList("display","libraries","librarySources","dimming","geographic","sleep","storage","memories").contains(settingsPage.getTag()))showSection((String)settingsPage.getTag(),false);}
+        updateSleep();updateDisplayBrightness();
         if(renderedPhoto!=null&&!playbackAllows(renderedPhoto)){renderGate.next();clearPhoto();currentId="";previousPhotos.clear();forwardPhotos.clear();nextPhotoAt=0;requestSync(0);}
         prefetchOnline();
         if (!sleeping && !paused && !setupOpen && !hideDialogOpen && !slideshowTouch.held() && !picture.interacting() && settingsPage==null && SystemClock.elapsedRealtime() >= nextPhotoAt) showPhoto(1);
@@ -277,7 +279,7 @@ public final class MainActivity extends Activity {
     private boolean overOverlay(View view,float x,float y){return view!=null&&view.getVisibility()==View.VISIBLE&&x>=view.getLeft()+view.getTranslationX()&&x<view.getRight()+view.getTranslationX()&&y>=view.getTop()+view.getTranslationY()&&y<view.getBottom()+view.getTranslationY();}
 
     private boolean onlineAllowed(){return onlinePlayback!=null&&onlinePlayback.enabled()&&onlinePlayback.total()>0&&hasNetworkRoute&&clockReady&&config!=null&&!config.deviceToken.isEmpty();}
-    private Set<String> disabledSourcePreferences(){Set<String> disabled=new HashSet<>();for(Map.Entry<String,?> entry:preferences.getAll().entrySet())if(entry.getKey().startsWith("libraryDisabled_")&&Boolean.TRUE.equals(entry.getValue()))disabled.add(entry.getKey().substring("libraryDisabled_".length()));return disabled;}
+    private Set<String> disabledSourcePreferences(){Set<String> disabled=new HashSet<>();for(Map.Entry<String,?> entry:preferences.getAll().entrySet())if(entry.getKey().startsWith("libraryDisabled_")&&Boolean.TRUE.equals(entry.getValue()))disabled.add(entry.getKey().substring("libraryDisabled_".length()));JSONArray libraries=store.manifest().optJSONArray("libraries");if(libraries!=null)for(int i=0;i<libraries.length();i++){JSONObject item=libraries.optJSONObject(i);if(item!=null&&!preferences.contains("libraryDisabled_"+item.optString("sourceId"))&&!item.optBoolean("enabled",true))disabled.add(item.optString("sourceId"));}return disabled;}
     private JSONObject playbackSettings(){return sharedSettings==null?settings():sharedSettings.snapshot();}
     private Set<String> disabledSources(){Set<String> disabled=disabledSourcePreferences();String active=LibraryRotation.active(store.manifest(),playbackSettings(),disabled,System.currentTimeMillis());if(active!=null){JSONArray libraries=store.manifest().optJSONArray("libraries");if(libraries!=null)for(int i=0;i<libraries.length();i++){JSONObject p=libraries.optJSONObject(i);if(p!=null&&!active.equals(p.optString("sourceId")))disabled.add(p.optString("sourceId"));}}return disabled;}
     private boolean playbackAllows(JSONObject photo){return TodayPlayback.allows(photo,playbackSettings(),System.currentTimeMillis())&&LibraryRotation.allows(photo,store.manifest(),playbackSettings(),disabledSourcePreferences(),System.currentTimeMillis())&&!disabledSources().contains(photo.optString("sourceId"));}
@@ -347,7 +349,7 @@ public final class MainActivity extends Activity {
                     return;
                 }
                 if(ready==null){store.discard(chosen);syncError="A cached photo could not be displayed. It will be downloaded again.";return;}
-                picture.fill("cover".equals(effectiveString("fit","cover")));
+                picture.fill("cover".equals(effectiveString("fit","cover")));picture.alignment(effectiveString("photoAlignment","bottom"));
                 picture.show(ready,focus(chosen),preferences.getBoolean("photoFade",true),nextPhotoAt,paused);renderedId=id;renderedCollection=collection;renderedPhoto=chosen;renderGate.commit();
                 empty.setVisibility(View.GONE); updateDetails(chosen);if(controls.getVisibility()==View.VISIBLE&&!setupOpen&&!sleeping&&hidden!=null)hideButton.setVisibility(View.VISIBLE);
             });
@@ -374,14 +376,17 @@ public final class MainActivity extends Activity {
         details.setText(android.text.TextUtils.join("  ·  ",parts));details.setVisibility(controls.getVisibility()==View.VISIBLE&&!parts.isEmpty()?View.VISIBLE:View.GONE);
     }
 
-    private void applyHidden(){if(hidden!=null){Set<String> ids=new HashSet<>(hidden.ids());for(JSONObject photo:store.knownPhotos()){String source=photo.optString("sourceId","");if(!source.isEmpty()&&preferences.getBoolean("libraryDisabled_"+source,false))ids.add(photo.optString("id"));}store.setHidden(ids,hidden.previews());}}
+    private Set<String> attachedLibraryIds(){Set<String> ids=new LinkedHashSet<>();JSONArray items=store.manifest().optJSONArray("libraries");if(items!=null)for(int i=0;i<items.length();i++){JSONObject item=items.optJSONObject(i);if(item!=null&&!item.optString("sourceId").isEmpty())ids.add(item.optString("sourceId"));}return ids;}
+    private void ensureLibraryEnabled(){JSONArray items=store.manifest().optJSONArray("libraries");if(items==null||items.length()==0)return;String first="";for(int i=0;i<items.length();i++){JSONObject item=items.optJSONObject(i);if(item==null||item.optString("sourceId").isEmpty())continue;String source=item.optString("sourceId");if(first.isEmpty())first=source;if(!preferences.getBoolean("libraryDisabled_"+source,!item.optBoolean("enabled",true)))return;}if(!first.isEmpty())preferences.edit().putBoolean("libraryDisabled_"+first,false).putBoolean("pendingLibrary_"+first,true).commit();}
+    private void applyHidden(){ensureLibraryEnabled();if(hidden!=null){Set<String> ids=new HashSet<>(hidden.ids());for(JSONObject photo:store.knownPhotos()){String source=photo.optString("sourceId","");if(!source.isEmpty()&&preferences.getBoolean("libraryDisabled_"+source,false))ids.add(photo.optString("id"));}store.setHidden(ids,hidden.previews());}}
     private void flushLibraryChoices(FrameClient client)throws Exception{
         if(preferences.contains("pendingDayWeight")){int selected=preferences.getInt("pendingDayWeight",50);client.json("/api/frame/day-mix",new JSONObject().put("weightPercent",selected),true);synchronized(sessionLock){if(preferences.getInt("pendingDayWeight",-1)==selected)preferences.edit().remove("pendingDayWeight").commit();}}
         if(preferences.contains("pendingDayBufferSize")){int selected=preferences.getInt("pendingDayBufferSize",24);client.json("/api/frame/day-buffer",new JSONObject().put("photos",selected),true);synchronized(sessionLock){if(preferences.getInt("pendingDayBufferSize",-1)==selected)preferences.edit().remove("pendingDayBufferSize").commit();}}
 
-        for(Map.Entry<String,?> entry:preferences.getAll().entrySet())if(entry.getKey().startsWith("pendingLibrary_")&&entry.getValue() instanceof Boolean){
+        List<Map.Entry<String,?>> pending=new ArrayList<>();for(Map.Entry<String,?> entry:preferences.getAll().entrySet())if(entry.getKey().startsWith("pendingLibrary_")&&entry.getValue() instanceof Boolean)pending.add(entry);pending.sort((a,b)->Boolean.compare((Boolean)b.getValue(),(Boolean)a.getValue()));
+        for(Map.Entry<String,?> entry:pending){
             String source=entry.getKey().substring("pendingLibrary_".length());boolean enabled=(Boolean)entry.getValue();JSONObject request=new JSONObject();request.put("sourceId",source);request.put("enabled",enabled);
-            try{client.json("/api/frame/libraries",request,true);}catch(FrameClient.HttpFailure failure){if(failure.status!=404)throw failure;}
+            try{client.json("/api/frame/libraries",request,true);}catch(FrameClient.HttpFailure failure){if(failure.status==409&&!enabled){preferences.edit().putBoolean("libraryDisabled_"+source,false).remove(entry.getKey()).commit();ui.post(()->toast("At least one library must stay enabled."));continue;}if(failure.status!=404)throw failure;}
             // Preserve an opposite toggle made while this request was in flight.
             synchronized(sessionLock){if(preferences.contains(entry.getKey())&&preferences.getBoolean(entry.getKey(),!enabled)==enabled)preferences.edit().remove(entry.getKey()).commit();}
         }
@@ -398,13 +403,14 @@ public final class MainActivity extends Activity {
         marginAdd(body,button("Stop remote session",()->{if(remoteSupport!=null)remoteSupport.stop();toast("Remote support stopped.");}),20);
         marginAdd(body,label("Connection setup and this page cannot be operated remotely. Screenshot files are temporary; the manager discards them when the session stops or expires.",16,MUTED),18);
     }
-    private void librariesPage(LinearLayout body){
-        playbackPage(body);
+    private void librariesPage(LinearLayout body){playbackPage(body);}
+    private void librarySourcesPage(LinearLayout body){
+        marginAdd(body,button("Back to Slideshow configuration",()->showSection("libraries",false)),0);ensureLibraryEnabled();
         marginAdd(body,label("Choose which attached libraries appear on this frame. Offline changes apply here immediately and sync when connected.",17,MUTED),8);
         JSONArray libraries=store.manifest().optJSONArray("libraries");if(libraries==null||libraries.length()==0){marginAdd(body,label("Library controls will appear after the next manager update and sync.",17,MUTED),16);return;}
         ScrollView scroll=new ScrollView(this);LinearLayout list=column();scroll.addView(list);body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         for(int i=0;i<libraries.length();i++){JSONObject item=libraries.optJSONObject(i);if(item==null)continue;String source=item.optString("sourceId");if(source.isEmpty())continue;Switch toggle=new Switch(this);toggle.setText(item.optString("name","Photo library"));FrameUi.switchStyle(toggle);toggle.setChecked(!preferences.getBoolean("libraryDisabled_"+source,!item.optBoolean("enabled",true)));marginAdd(list,toggle,16);
-            toggle.setOnCheckedChangeListener((view,on)->{synchronized(sessionLock){preferences.edit().putBoolean("libraryDisabled_"+source,!on).putBoolean("pendingLibrary_"+source,on).commit();applyHidden();}if(renderedPhoto!=null&&source.equals(renderedPhoto.optString("sourceId"))&&!on){renderGate.next();clearPhoto();currentId="";}requestManualSync();toast(on?"Library enabled.":"Library disabled on this frame.");});
+            final boolean[] restoring={false};toggle.setOnCheckedChangeListener((view,on)->{if(restoring[0])return;if(!on&&!LibraryTogglePolicy.mayDisable(attachedLibraryIds(),disabledSourcePreferences(),source)){restoring[0]=true;toggle.setChecked(true);restoring[0]=false;toast("At least one library must stay enabled.");return;}synchronized(sessionLock){preferences.edit().putBoolean("libraryDisabled_"+source,!on).putBoolean("pendingLibrary_"+source,on).commit();applyHidden();}if(renderedPhoto!=null&&source.equals(renderedPhoto.optString("sourceId"))&&!on){renderGate.next();clearPhoto();currentId="";}requestManualSync();toast(on?"Library enabled.":"Library disabled on this frame.");});
         }
     }
     private boolean hiddenScope(String frame,String collection,int session){return !destroyed&&store.active()&&session==generation.get()&&config!=null&&frame.equals(config.frameId)&&collection.equals(store.collectionId())&&hidden!=null&&hidden.matches(frame,collection);}
@@ -490,7 +496,7 @@ public final class MainActivity extends Activity {
                 if(!renderedId.isEmpty()&&(!renderedCollection.equals(store.collectionId())||!store.contains(renderedId))){renderGate.next();clearPhoto();currentId="";details.setText("");}
                 if(collectionChanged){renderGate.next();clearPhoto();currentId="";previousPhotos.clear();forwardPhotos.clear();details.setText("");}
                 freshManifest=true;hasManualUpdateCheck=false;updateCheckStatus="";applyDisplaySettings();title.setText(incoming.optString("name","Family Frame"));
-                picture.fill("cover".equals(effectiveString("fit","cover")));
+                picture.fill("cover".equals(effectiveString("fit","cover")));picture.alignment(effectiveString("photoAlignment","bottom"));
                 if(!currentId.isEmpty()&&!store.contains(currentId)){renderGate.next();clearPhoto();currentId="";details.setText("");}
                 if(currentId.isEmpty())showPhoto(1);
                 else if(renderedPhoto!=null)updateDetails(renderedPhoto);
@@ -547,7 +553,7 @@ public final class MainActivity extends Activity {
             }
             state.put("lastSyncAt",lastSync.isEmpty()?JSONObject.NULL:lastSync);state.put("currentPhotoId",currentId.isEmpty()?JSONObject.NULL:currentId);
             PhotoStore.Snapshot disk=store.snapshot(syncing.get());boolean coherent=DisplayText.coherentStorage(disk.total,disk.available,disk.photos,disk.staging);state.put("storageTotalBytes",coherent?disk.total:JSONObject.NULL);state.put("storageAvailableBytes",coherent?disk.available:JSONObject.NULL);state.put("photoBytes",coherent?disk.photos:JSONObject.NULL);state.put("photoStagingBytes",coherent?disk.staging:JSONObject.NULL);state.put("cacheBudgetBytes",disk.budget);state.put("cacheState",coherent?disk.state:"unknown");
-            state.put("weatherError",sharedSettings.snapshot().optBoolean("showWeather")&&!weatherStatus.isEmpty()&&weatherStatus.startsWith("Weather unavailable")?weatherStatus:JSONObject.NULL);state.put("isSleeping",sleeping);state.put("freeBytes",getFilesDir().getUsableSpace());String issue=syncError.isEmpty()&&vpnRecovery!=null?vpnRecovery.status():syncError;if(issue.isEmpty()&&backlight!=null)issue=backlight.status();state.put("error",issue.isEmpty()?JSONObject.NULL:issue);
+            if(dimming!=null)state.put("dimming",dimming.telemetry());state.put("weatherError",sharedSettings.snapshot().optBoolean("showWeather")&&!weatherStatus.isEmpty()&&weatherStatus.startsWith("Weather unavailable")?weatherStatus:JSONObject.NULL);state.put("isSleeping",sleeping);state.put("freeBytes",getFilesDir().getUsableSpace());String issue=syncError.isEmpty()&&vpnRecovery!=null?vpnRecovery.status():syncError;if(issue.isEmpty()&&backlight!=null)issue=backlight.status();state.put("error",issue.isEmpty()?JSONObject.NULL:issue);
             new FrameClient(active).json("/api/frame/heartbeat",state,true);serverContact(session);
         } catch(Exception ignored) {serverFailure(session,requestStarted);}
     }
@@ -566,8 +572,14 @@ public final class MainActivity extends Activity {
         }
         edit.apply();
     }
+    private void updateDisplayBrightness(){
+        int brightness=effectiveInt("brightness",75,0,100);
+        if(clockReady&&sharedSettings!=null&&dimming!=null){DimmingPolicy.Result result=dimming.evaluate(sharedSettings.snapshot(),brightness,System.currentTimeMillis(),SystemClock.elapsedRealtime());brightness=result.brightness;if(result.restore!=null){sharedSettings.save("brightness",Integer.toString(result.restore));workers.schedule(()->sharedSettings.sync(),650,TimeUnit.MILLISECONDS);settingsRefreshPending=true;}if(dimmingStatus!=null){dimmingStatus.setText(result.text);dimmingStatus.setVisibility(effectiveBoolean("simulatedDimmingEnabled",false)?View.VISIBLE:View.GONE);}}
+        WindowManager.LayoutParams attributes=getWindow().getAttributes();float requested=Math.max(.01f,brightness/100f);if(Math.abs(attributes.screenBrightness-requested)>.0001f){attributes.screenBrightness=requested;getWindow().setAttributes(attributes);}
+    }
+    private boolean effectiveBoolean(String key,boolean fallback){return sharedSettings!=null?sharedSettings.snapshot().optBoolean(key,fallback):fallback;}
     private void applyDisplaySettings() {
-        WindowManager.LayoutParams attributes=getWindow().getAttributes();attributes.screenBrightness=Math.max(.01f,effectiveInt("brightness",75,0,100)/100f);getWindow().setAttributes(attributes);
+        updateDisplayBrightness();
         AudioManager audio=(AudioManager)getSystemService(AUDIO_SERVICE);int volume=effectiveInt("volume",30,0,100);
         try{audio.setStreamVolume(AudioManager.STREAM_MUSIC,Math.round(audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)*volume/100f),0);}catch(SecurityException ignored){}
     }
@@ -604,10 +616,12 @@ public final class MainActivity extends Activity {
     private void showAbout(){showSection("about",false);}
     private void showSection(String section,boolean pendingInstall){
         if("wifi".equals(section)&&startupWifi!=null)startupWifi.engage();
-        removeSettingsPage();SettingsShell page=new SettingsShell(this,section,store.manifest().optString("name","Your frame"),()->closeSettings(),key->showSection(key,false));settingsPage=page;
+        dimmingStatus=null;removeSettingsPage();SettingsShell page=new SettingsShell(this,section,store.manifest().optString("name","Your frame"),()->closeSettings(),key->showSection(key,false));settingsPage=page;
         LinearLayout body=page.body;
         if("display".equals(section))displayPage(body);
         else if("libraries".equals(section))librariesPage(body);
+        else if("librarySources".equals(section))librarySourcesPage(body);
+        else if("dimming".equals(section))dimmingPage(body);
         else if("geographic".equals(section)){geographicPage=new GeographicPage(this,sharedSettings.snapshot(),values->saveOverlaySettings(values),()->showSection("geographic",false),()->workers.execute(()->{sharedSettings.sync();pollWeather(true);}),(query,success,failure)->{FrameConfig active=config;int session=generation.get();workers.execute(()->{try{if(active==null||active.deviceToken.isEmpty())throw new IllegalStateException();JSONObject result=new FrameClient(active).json("/api/frame/locations?query="+java.net.URLEncoder.encode(query,"UTF-8"),null,true);ui.post(()->{if(!destroyed&&session==generation.get())success.accept(result);});}catch(Exception ignored){ui.post(()->{if(!destroyed&&session==generation.get())failure.accept("Location search unavailable. Check your connection, or enter coordinates.");});}});});body.addView(geographicPage,new LinearLayout.LayoutParams(-1,-1));refreshInfoOverlay();}
         else if("remote".equals(section))remotePage(body);
         else if("memories".equals(section))dayMixPage(body);
@@ -628,24 +642,36 @@ public final class MainActivity extends Activity {
         LinearLayout levels=card(body,"Make yourself comfortable");addSlider(levels,"Brightness","brightness",75);addSlider(levels,"Volume","volume",30);
         choice(levels,"Touch-wake duration",new String[]{"1 minute","2 minutes","5 minutes","10 minutes","15 minutes","30 minutes"},SleepPolicy.wakeMinutes(effectiveInt("sleepWakeMinutes",1,1,30)),SleepPolicy.WAKE_MINUTES,value->saveSharedSetting("sleepWakeMinutes",Integer.toString(value)));
         marginAdd(levels,label("During scheduled sleep the backlight is off and playback pauses. Tap once to wake for this duration; the wake tap does not press other controls.",17,MUTED),12);
+        LinearLayout dim=card(body,"Simulated evening light");dimmingToggle(dim);marginAdd(dim,button("Configure simulated dimming",()->showSection("dimming",false)),8);dimmingStatus=label(dimming.status(),17,MINT);marginAdd(dim,dimmingStatus,10);dimmingStatus.setVisibility(effectiveBoolean("simulatedDimmingEnabled",false)?View.VISIBLE:View.GONE);
+    }
+    private void dimmingToggle(LinearLayout parent){Switch enabled=new Switch(this);enabled.setText("Simulated light dimming before sleep");FrameUi.switchStyle(enabled);enabled.setChecked(effectiveBoolean("simulatedDimmingEnabled",false));marginAdd(parent,enabled,8);enabled.setOnCheckedChangeListener((view,on)->{saveSharedSetting("simulatedDimmingEnabled",Boolean.toString(on));if(settingsPage!=null)showSection((String)settingsPage.getTag(),false);});}
+    private void dimmingPage(LinearLayout body){
+        marginAdd(body,button("Back to Display & sound",()->showSection("display",false)),0);LinearLayout dim=card(body,"An evening fade");dimmingToggle(dim);boolean enabled=effectiveBoolean("simulatedDimmingEnabled",false);
+        Spinner hours=choice(dim,"Hours before sleep",new String[]{"1 hour","2 hours","3 hours","4 hours","5 hours","6 hours"},effectiveInt("simulatedDimmingHours",3,1,6),new int[]{1,2,3,4,5,6},value->saveSharedSetting("simulatedDimmingHours",Integer.toString(value)));hours.setEnabled(enabled);
+        Switch resume=new Switch(this);resume.setText("Return to brightness schedule if changed");FrameUi.switchStyle(resume);resume.setChecked(effectiveBoolean("dimmingReturnEnabled",true));resume.setEnabled(enabled);marginAdd(dim,resume,8);resume.setOnCheckedChangeListener((view,on)->{saveSharedSetting("dimmingReturnEnabled",Boolean.toString(on));showSection("dimming",false);});
+        int[] minutes=new int[60];String[] labels=new String[60];for(int i=0;i<60;i++){minutes[i]=i+1;labels[i]=i==0?"1 minute":(i+1)+" minutes";}Spinner delay=choice(dim,"Return after",labels,effectiveInt("dimmingReturnMinutes",15,1,60),minutes,value->saveSharedSetting("dimmingReturnMinutes",Integer.toString(value)));delay.setEnabled(enabled&&effectiveBoolean("dimmingReturnEnabled",true));
+        dimmingStatus=label(dimming.status(),17,MINT);marginAdd(dim,dimmingStatus,12);dimmingStatus.setVisibility(enabled?View.VISIBLE:View.GONE);
+        marginAdd(dim,label("Enabling mid-window catches up immediately. Brightness changes are temporary; with Return off they cancel dimming for this cycle. Normal brightness is restored for wake. The lowest visible level depends on the screen; backlight-off still occurs at scheduled sleep.",16,MUTED),12);
     }
     private void playbackPage(LinearLayout body){
         LinearLayout photos=card(body,"Photo playback");
         int[] values=DisplayText.durationChoices(effectiveInt("intervalSeconds",15,5,3600));String[] durationLabels=new String[values.length];for(int i=0;i<values.length;i++)durationLabels[i]=DisplayText.duration(values[i]);
         choice(photos,"Photo display time",durationLabels,effectiveInt("intervalSeconds",15,5,3600),values,value->{saveSharedSetting("intervalSeconds",Integer.toString(value));resetDeadline();});
         choice(photos,"Photo sizing",new String[]{"Fill screen (protect faces)","Fit whole photo"},"cover".equals(effectiveString("fit","cover"))?1:0,new int[]{1,0},value->{saveSharedSetting("fit",value==1?"cover":"contain");picture.fill(value==1);});
+        choice(photos,"Image alignment",new String[]{"Bottom","Top"},"top".equals(effectiveString("photoAlignment","bottom"))?1:0,new int[]{0,1},value->saveSharedSetting("photoAlignment",value==1?"top":"bottom"));
         String order=settings().optString("order","shuffle");
         choice(photos,"Photo order",new String[]{"Shuffle","Chronological","Photos On This Day (Mixed)","Today"},"today".equals(order)?3:"on-this-day".equals(order)?2:"chronological".equals(order)?1:0,new int[]{0,1,2,3},value->changePhotoOrder(value==3?"today":value==2?"on-this-day":value==1?"chronological":"shuffle"));
         String alternate=effectiveString("alternateLibraries","off");choice(photos,"Alternate Libraries",new String[]{"Off - mix libraries","Daily","Weekly","Monthly"},"daily".equals(alternate)?1:"weekly".equals(alternate)?2:"monthly".equals(alternate)?3:0,new int[]{0,1,2,3},value->saveSharedSetting("alternateLibraries",value==1?"daily":value==2?"weekly":value==3?"monthly":"off"));
         marginAdd(photos,label(LibraryRotation.label(store.manifest(),playbackSettings(),disabledSourcePreferences(),System.currentTimeMillis()),15,MUTED),2);
-        marginAdd(photos,button("On This Day (Settings)",()->showSection("memories",false)),8);
-        Switch fade=new Switch(this);fade.setText("Smooth photo transitions");FrameUi.switchStyle(fade);fade.setChecked(preferences.getBoolean("photoFade",true));fade.setOnCheckedChangeListener((v,on)->preferences.edit().putBoolean("photoFade",on).apply());marginAdd(photos,fade,10);
-        Switch countdown=new Switch(this);countdown.setText("Photo countdown line");FrameUi.switchStyle(countdown);countdown.setChecked(preferences.getBoolean("photoCountdown",true));countdown.setOnCheckedChangeListener((view,on)->{preferences.edit().putBoolean("photoCountdown",on).apply();refreshCountdown();});marginAdd(photos,countdown,4);
+        LinearLayout actions=row();Button memories=button("On This Day (Settings)",()->showSection("memories",false)),libraries=button("Libraries",()->showSection("librarySources",false));LinearLayout.LayoutParams actionParams=new LinearLayout.LayoutParams(0,dp(52),1);actionParams.rightMargin=dp(12);actions.addView(memories,actionParams);actions.addView(libraries,new LinearLayout.LayoutParams(0,dp(52),1));marginAdd(photos,actions,8);
+        LinearLayout options=row();
+        Switch fade=new Switch(this);fade.setText("Smooth photo transitions");FrameUi.switchStyle(fade);fade.setChecked(preferences.getBoolean("photoFade",true));fade.setOnCheckedChangeListener((v,on)->preferences.edit().putBoolean("photoFade",on).apply());options.addView(fade,new LinearLayout.LayoutParams(0,dp(52),1));
+        Switch countdown=new Switch(this);countdown.setText("Photo countdown line");FrameUi.switchStyle(countdown);countdown.setChecked(preferences.getBoolean("photoCountdown",true));countdown.setOnCheckedChangeListener((view,on)->{preferences.edit().putBoolean("photoCountdown",on).apply();refreshCountdown();});options.addView(countdown,new LinearLayout.LayoutParams(0,dp(52),1));marginAdd(photos,options,10);
     }
-    private void choice(LinearLayout body,String heading,String[] labels,int selected,int[] values,java.util.function.IntConsumer changed){
+    private Spinner choice(LinearLayout body,String heading,String[] labels,int selected,int[] values,java.util.function.IntConsumer changed){
         LinearLayout line=row();line.addView(label(heading,18,PAPER),new LinearLayout.LayoutParams(0,dp(56),1));Spinner spinner=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,labels);spinner.setAdapter(adapter);
         int at=0;for(int i=0;i<values.length;i++)if(values[i]==selected)at=i;spinner.setSelection(at);line.addView(spinner,new LinearLayout.LayoutParams(dp("Photo order".equals(heading)?510:330),dp(56)));marginAdd(body,line,6);
-        spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){int previous=selected;public void onNothingSelected(AdapterView<?> p){}public void onItemSelected(AdapterView<?> p,View v,int position,long id){int value=values[position];if(value!=previous){previous=value;changed.accept(value);}}});
+        spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){int previous=selected;public void onNothingSelected(AdapterView<?> p){}public void onItemSelected(AdapterView<?> p,View v,int position,long id){int value=values[position];if(value!=previous){previous=value;changed.accept(value);}}});return spinner;
     }
     private boolean[] matchingToday(List<JSONObject> photos){
         Calendar now=Calendar.getInstance(TimeZone.getTimeZone(settings().optString("timezone","America/New_York")));String today=String.format(Locale.US,"%02d-%02d",now.get(Calendar.MONTH)+1,now.get(Calendar.DAY_OF_MONTH));boolean[] matching=new boolean[photos.size()];for(int i=0;i<photos.size();i++){String date=photos.get(i).optString("takenAt");matching[i]=date.length()>=10&&today.equals(date.substring(5,10));}return matching;
@@ -733,7 +759,7 @@ public final class MainActivity extends Activity {
         LinearLayout power=row();Button restart=button("Restart",()->confirmPower(false)),off=button("Power off",()->confirmPower(true));restart.setEnabled(false);off.setEnabled(false);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(0,dp(52),1);rp.rightMargin=dp(12);power.addView(restart,rp);power.addView(off,new LinearLayout.LayoutParams(0,dp(52),1));marginAdd(tools,power,18);
         TextView hint=label("Checking Android power controls…",15,MUTED);marginAdd(tools,hint,8);workers.execute(()->{MaintenanceProbe.PowerSupport support=MaintenanceProbe.powerSupport();ui.post(()->{if(!destroyed&&settingsPage==page&&hint.isAttachedToWindow()){restart.setEnabled(support.restart);off.setEnabled(support.shutdown);hint.setText(support.restart||support.shutdown?"A confirmation is required before the frame stops.":"Use the frame's physical power button for power controls.");}});});
     }
-    private void removeSettingsPage(){geographicPage=null;updatePageRefresh=null;dateTimePage=null;if(cachedLibrary!=null){cachedLibrary.close();cachedLibrary=null;}syncPage=null;hiddenPageSequence++;if(hiddenGallery!=null){hiddenGallery.close();hiddenGallery=null;}if(wifiPage!=null){wifiPage.close();wifiPage=null;}if(settingsPage!=null){root.removeView(settingsPage);settingsPage=null;}}
+    private void removeSettingsPage(){dimmingStatus=null;geographicPage=null;updatePageRefresh=null;dateTimePage=null;if(cachedLibrary!=null){cachedLibrary.close();cachedLibrary=null;}syncPage=null;hiddenPageSequence++;if(hiddenGallery!=null){hiddenGallery.close();hiddenGallery=null;}if(wifiPage!=null){wifiPage.close();wifiPage=null;}if(settingsPage!=null){root.removeView(settingsPage);settingsPage=null;}}
     private void requestTimeSync(boolean manual){
         if(destroyed||(!manual&&(!timeStartupPending||!maintenancePreferences.getBoolean("startupTimeSync",true))))return;
         long now=SystemClock.elapsedRealtime();if(!ClockRecovery.due(now,lastTimeAttempt)){if(manual)ui.post(()->toast("Please wait a moment before another time request."));return;}
@@ -812,7 +838,7 @@ public final class MainActivity extends Activity {
             }).show();
     }
 
-    private void saveSharedSetting(String key,String value){sharedSettings.save(key,value);if(!destroyed)workers.schedule(()->sharedSettings.sync(),650,TimeUnit.MILLISECONDS);}
+    private void saveSharedSetting(String key,String value){sharedSettings.save(key,value);updateDisplayBrightness();if("photoAlignment".equals(key))picture.alignment(value);if(!destroyed)workers.schedule(()->sharedSettings.sync(),650,TimeUnit.MILLISECONDS);}
     private void addSlider(LinearLayout body,String title,String key,int fallback) {
         TextView heading=label(title+" · "+effectiveInt(key,fallback,0,100)+"%",17,PAPER);marginAdd(body,heading,16);
         SeekBar slider=new SeekBar(this);slider.setMax(100);slider.setProgress(effectiveInt(key,fallback,0,100));body.addView(slider,new LinearLayout.LayoutParams(-1,dp(48)));
