@@ -111,3 +111,7 @@ Slideshow configuration includes Today. It cycles through the current date's ass
 ## Alternate Libraries
 
 Slideshow configuration includes Alternate Libraries: Off (mix), Daily, Weekly and Monthly. Play one enabled shared account library per frame-local calendar period while preserving the main offline sample. All Photo orders apply within that library. See [calendar rotation, offline handling and rollout](alternate-libraries.md).
+
+## Scheduled dimming and slideshow controls
+
+Display & sound offers simulated dimming, Off by default, with 1–6 hour lead time, manual-override return/cancellation and restoration of normal brightness for wake. Slideshow configuration offers Top/Bottom alignment and a Libraries submenu; at least one library must remain enabled. Vertical drags inspect cropped photos. See [all defaults, startup/wake behavior and limits](display-controls.md).
