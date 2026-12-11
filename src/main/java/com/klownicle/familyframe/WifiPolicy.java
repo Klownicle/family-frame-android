@@ -21,6 +21,10 @@ final class WifiPolicy {
     }
     static String quoted(String value){return "\""+value.replace("\\","\\\\").replace("\"","\\\"")+"\"";}
     static String psk(String password){return password.matches("[0-9a-fA-F]{64}")?password:quoted(password);}
+    static boolean sameSavedNetwork(int expectedId,String expectedSsid,String expectedSecurity,int actualId,String actualSsid,String actualSecurity){
+        return expectedId>=0&&expectedId==actualId&&expectedSsid!=null&&!expectedSsid.isEmpty()&&expectedSsid.equals(actualSsid)
+            &&expectedSecurity!=null&&!expectedSecurity.isEmpty()&&expectedSecurity.equals(actualSecurity);
+    }
     static boolean savedMatch(String requested,String saved,Security security,int networkId,boolean onlyNone,boolean onlyPsk,boolean rsn,boolean sharedAuth){
         if(requested==null||saved==null||networkId<0||!quoted(requested).equals(saved))return false;
         return security==Security.WPA2_PERSONAL?onlyPsk&&rsn:security==Security.OPEN&&onlyNone&&!sharedAuth;
