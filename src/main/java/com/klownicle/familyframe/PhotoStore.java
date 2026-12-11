@@ -58,7 +58,7 @@ final class PhotoStore {
         if(array!=null)for(int i=0;i<array.length()&&validated.size()<cap;i++){
             JSONObject photo=array.getJSONObject(i);String id=photo.getString("id");if(id.length()<1||id.length()>256||!ids.add(id))continue;
             String imageUrl=photo.optString("imageUrl");if(!imageUrl.startsWith("/api/frame/photos/")||imageUrl.contains("..")||imageUrl.contains("\\"))continue;
-            JSONObject owned=new JSONObject(photo.toString());owned.remove("_cacheFallback");owned.put("_cacheCollection",collection);owned.put("_cacheGeneration",leases.generation());
+            JSONObject owned=new JSONObject(photo.toString());owned.remove("_secondary");owned.remove("_cacheFallback");owned.put("_cacheCollection",collection);owned.put("_cacheGeneration",leases.generation());
             String revision=revision(photo);if(revision.isEmpty()){owned.remove("mediaRevision");owned.remove("focusRegion");}
             else if(!PhotoIdentity.boundRevision(revision,imageUrl))throw new IOException("Photo geometry is not bound to its preview revision.");
             int priority=photo.optInt("cachePriority",i);owned.put("cachePriority",photo.optBoolean("_dayBuffer",false)?1000+i:priority>=0&&priority<1000?priority:i);
@@ -80,7 +80,7 @@ final class PhotoStore {
         }
         JSONObject sanitized=new JSONObject(incoming.toString());JSONArray mainSaved=new JSONArray(),daySaved=new JSONArray();for(JSONObject photo:validated){if(photo.optBoolean("_dayBuffer",false))daySaved.put(photo);else mainSaved.put(photo);}sanitized.put("photos",mainSaved);sanitized.put("onThisDay",new JSONObject().put("photos",daySaved));if(persist)FrameConfig.writeAtomic(manifestFile,sanitized.toString());
         String previousScope=onlineScope();manifest=sanitized;photos=Collections.unmodifiableList(validated);
-        secondary.bind(collection,leases.generation());secondary.checked(incoming.optJSONObject("playback"));
+        secondary.bind(collection,leases.generation());if(persist)secondary.checked(incoming.optJSONObject("playback"),requestedBudget,promotedBytes()+stagingBytes());
         if(!previousScope.equals(onlineScope()))onlinePhotos.clear();
         else if(incoming.optJSONObject("playback")!=null){JSONObject playback=incoming.getJSONObject("playback");JSONArray retained=playback.optJSONArray("retained"),checked=playback.optJSONArray("checkedIds");Set<String> permitted=new HashSet<>();if(retained!=null)for(int i=0;i<retained.length();i++){JSONObject p=retained.optJSONObject(i);if(p!=null){JSONObject old=onlinePhotos.get(p.optString("id"));if(old!=null&&revision(old).equals(revision(p)))permitted.add(p.optString("id"));}}if(checked!=null)for(int i=0;i<checked.length();i++){String id=checked.optString(i);if(!permitted.contains(id))onlinePhotos.remove(id);}}
         cleanupObsolete();
@@ -97,7 +97,11 @@ final class PhotoStore {
         Calendar today=Calendar.getInstance(TimeZone.getTimeZone(settings.optString("timezone","America/New_York")));String date=String.format(Locale.US,"%02d-%02d",today.get(Calendar.MONTH)+1,today.get(Calendar.DAY_OF_MONTH));
         List<JSONObject> result=new ArrayList<>(main);for(JSONObject photo:cachedAll()){String taken=photo.optString("takenAt");if(photo.optBoolean("_dayBuffer",false)&&taken.length()>=10&&date.equals(taken.substring(5,10)))result.add(photo);}return result;
     }
-    synchronized JSONObject availablePhoto(String id){if(hiddenIds.contains(id))return null;JSONObject online=onlinePhotos.get(id);if(online!=null&&canDisplay(online)&&fileFor(online).isFile())return online;return displayPhoto(current(id));}
+    synchronized JSONObject availablePhoto(String id){if(hiddenIds.contains(id))return null;JSONObject online=onlinePhotos.get(id);if(online!=null&&canDisplay(online)&&fileFor(online).isFile())return online;JSONObject primary=displayPhoto(current(id));return primary!=null?primary:secondaryPhoto(id);}
+    synchronized List<JSONObject> primaryInventoryPhotos(){return available();}
+    private JSONObject secondaryOwned(JSONObject raw){if(raw==null||hiddenIds.contains(raw.optString("id")))return null;try{return raw.put("_secondary",true).put("_cacheCollection",collectionId()).put("_cacheGeneration",leases.generation());}catch(Exception ignored){return null;}}
+    private JSONObject secondaryPhoto(String id){return secondaryOwned(secondary.photo(id));}
+    synchronized List<JSONObject> offlinePhotos(){LinkedHashMap<String,JSONObject> result=new LinkedHashMap<>();for(JSONObject photo:inventoryPhotos())result.put(photo.optString("id"),photo);for(JSONObject raw:secondary.photos()){String id=raw.optString("id");if(!result.containsKey(id)){JSONObject photo=secondaryOwned(raw);if(photo!=null)result.put(id,photo);}}return new ArrayList<>(result.values());}
     synchronized List<JSONObject> inventoryPhotos(){List<JSONObject> result=cachedAll();Set<String> ids=new HashSet<>();for(JSONObject p:result)ids.add(p.optString("id"));for(JSONObject p:onlinePhotos.values())if(!ids.contains(p.optString("id"))&&canDisplay(p)&&fileFor(p).isFile())result.add(p);return result;}
     synchronized List<JSONObject> knownPhotos(){List<JSONObject> result=new ArrayList<>(photos);result.addAll(onlinePhotos.values());return result;}
     synchronized String onlineScope(){JSONObject p=manifest.optJSONObject("playback");return p==null?"":p.optString("scope","");}
@@ -114,7 +118,7 @@ final class PhotoStore {
         Map<String,String> query=new HashMap<>();for(String part:uri.getRawQuery().split("&")){String[] pair=part.split("=",2);String key=java.net.URLDecoder.decode(pair[0],"UTF-8"),value=pair.length==2?java.net.URLDecoder.decode(pair[1],"UTF-8"):"";if(query.put(key,value)!=null)throw new IOException("Ambiguous playback photo address.");}
         if(!collectionId().equals(query.get("collectionId"))||!scope.equals(query.get("playbackScope")))throw new IOException("Playback photo has a different collection.");
         String revision=revision(raw);if(!revision.isEmpty()&&!PhotoIdentity.boundRevision(revision,url))throw new IOException("Unbound playback revision.");
-        JSONObject owned=new JSONObject(raw.toString());owned.put("_cacheCollection",collectionId()).put("_cacheGeneration",leases.generation()).put("_onlineScope",scope).put("cachePriority",-1);owned.remove("_cacheFallback");if(revision.isEmpty()){owned.remove("mediaRevision");owned.remove("focusRegion");}
+        JSONObject owned=new JSONObject(raw.toString());owned.remove("_secondary");owned.put("_cacheCollection",collectionId()).put("_cacheGeneration",leases.generation()).put("_onlineScope",scope).put("cachePriority",-1);owned.remove("_cacheFallback");if(revision.isEmpty()){owned.remove("mediaRevision");owned.remove("focusRegion");}
         Set<String> retain=new HashSet<>(Arrays.asList(id,keep));onlinePhotos.keySet().retainAll(retain);onlinePhotos.put(id,owned);cleanupObsolete();return owned;
     }
     private JSONObject current(String id){for(JSONObject photo:photos)if(id.equals(photo.optString("id")))return photo;return null;}
@@ -133,10 +137,10 @@ final class PhotoStore {
     synchronized void failed(JSONObject photo,long now){retryAfter.put(fileFor(photo).getName(),now+30000);state="error";}
     String collectionId(){return manifest.optString("collectionId","legacy");}
     synchronized String generation(){return leases.generation();}
-    private synchronized File fileFor(JSONObject photo){String collection=photo.optString("_cacheCollection","legacy"),epoch=photo.optString("_cacheGeneration",""),id=photo.optString("id"),revision=revision(photo);String key=collection.length()+":"+collection+epoch.length()+":"+epoch+id.length()+":"+id+revision;File file=filePaths.get(key);if(file==null){file=new File(directory,PhotoIdentity.filename(collection,epoch,id,revision));if(filePaths.size()>=4096)filePaths.remove(filePaths.keySet().iterator().next());filePaths.put(key,file);}return file;}
-    synchronized boolean contains(String id){return !hiddenIds.contains(id)&&(current(id)!=null||onlinePhotos.containsKey(id));}
+    private synchronized File fileFor(JSONObject photo){if(photo.optBoolean("_secondary",false)){File cached=secondary.file(photo);if(cached!=null)return cached;}String collection=photo.optString("_cacheCollection","legacy"),epoch=photo.optString("_cacheGeneration",""),id=photo.optString("id"),revision=revision(photo);String key=collection.length()+":"+collection+epoch.length()+":"+epoch+id.length()+":"+id+revision;File file=filePaths.get(key);if(file==null){file=new File(directory,PhotoIdentity.filename(collection,epoch,id,revision));if(filePaths.size()>=4096)filePaths.remove(filePaths.keySet().iterator().next());filePaths.put(key,file);}return file;}
+    synchronized boolean contains(String id){return !hiddenIds.contains(id)&&(current(id)!=null||onlinePhotos.containsKey(id)||secondary.photo(id)!=null);}
     synchronized boolean visible(String id){return !hiddenIds.contains(id);}
-    private JSONObject wanted(JSONObject photo){JSONObject online=onlinePhotos.get(photo.optString("id"));return online!=null&&onlineScope().equals(photo.optString("_onlineScope"))&&revision(online).equals(revision(photo))?online:current(photo.optString("id"));}
+    private JSONObject wanted(JSONObject photo){if(photo.optBoolean("_secondary",false))return secondary.photo(photo.optString("id"));JSONObject online=onlinePhotos.get(photo.optString("id"));return online!=null&&onlineScope().equals(photo.optString("_onlineScope"))&&revision(online).equals(revision(photo))?online:current(photo.optString("id"));}
     private boolean sameOwner(JSONObject photo){return leases.current(photo.optString("_cacheGeneration",""))&&collectionId().equals(photo.optString("_cacheCollection","legacy"));}
     private boolean owns(JSONObject photo){JSONObject wanted=wanted(photo);return sameOwner(photo)&&wanted!=null&&!hiddenIds.contains(photo.optString("id"))&&revision(wanted).equals(revision(photo));}
     synchronized boolean canDisplay(JSONObject photo){
@@ -216,7 +220,7 @@ final class PhotoStore {
         @Override public void close(){synchronized(PhotoStore.this){if(closed)return;closed=true;leases.release(file.getName());CacheLiveFiles.release(file);maintain();}}
     }
     synchronized DecodeLease acquire(JSONObject photo){File file=fileFor(photo);if(!canDisplay(photo)||!file.isFile()||!leases.acquire(photo.optString("_cacheGeneration",""),file.getName()))return null;CacheLiveFiles.pin(file);return new DecodeLease(file);}
-    synchronized void discard(JSONObject photo){File file=fileFor(photo);if(canDisplay(photo)&&!leases.pinned(file.getName())&&!CacheLiveFiles.pinned(file))file.delete();}
+    synchronized void discard(JSONObject photo){if(photo.optBoolean("_secondary",false)){secondary.discard(photo);return;}File file=fileFor(photo);if(canDisplay(photo)&&!leases.pinned(file.getName())&&!CacheLiveFiles.pinned(file))file.delete();}
     private boolean thumbnailOwned(String id,String revision,String epoch,String collection){return leases.current(epoch)&&collectionId().equals(collection)&&hiddenIds.contains(id)&&thumbnailVersions.containsKey(id)&&revision.equals(thumbnailVersions.get(id));}
     synchronized DecodeLease thumbnail(String id,String revision){File file=thumbnailFile(id,revision,leases.generation());if(!thumbnailOwned(id,revision,leases.generation(),collectionId())||!file.isFile()||!leases.acquire(leases.generation(),file.getName()))return null;CacheLiveFiles.pin(file);file.setLastModified(System.currentTimeMillis());return new DecodeLease(file);}
     /** All hidden previews share photo accounting, one staging reservation and the same write floor. */

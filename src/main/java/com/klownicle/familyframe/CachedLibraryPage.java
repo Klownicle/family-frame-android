@@ -47,7 +47,7 @@ final class CachedLibraryPage extends LinearLayout {
     void show(List<JSONObject> value){if(closed)return;photos=new ArrayList<>(value);render(false);}
     private void render(boolean resetScroll){
         if(closed)return;int pages=Math.max(1,(photos.size()+PAGE_SIZE-1)/PAGE_SIZE);page=Math.max(0,Math.min(pages-1,page));
-        count.setText(photos.size()+" saved photos on this device");pageLabel.setText("Page "+(page+1)+" of "+pages);previous.setEnabled(page>0);next.setEnabled(page+1<pages);
+        count.setText(photos.size()+" primary cached photos on this device");pageLabel.setText("Page "+(page+1)+" of "+pages);previous.setEnabled(page>0);next.setEnabled(page+1<pages);
         List<JSONObject> visible=new ArrayList<>(photos.subList(Math.min(page*PAGE_SIZE,photos.size()),Math.min(photos.size(),(page+1)*PAGE_SIZE)));
         StringBuilder key=new StringBuilder().append(page);for(JSONObject photo:visible)key.append('|').append(photo.toString());
         String nextKey=key.toString();if(!resetScroll&&nextKey.equals(signature))return;signature=nextKey;
