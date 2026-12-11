@@ -9,7 +9,7 @@
 > Read [the full usage and support disclaimer](DISCLAIMER.md). Third-party rights remain unchanged.
 
 A native, photo-only Immich-connected family frame with offline caching, touch controls,
-on-device settings and user-approved software updates. **0.14.0 / version code 44**;
+on-device settings and user-approved software updates. **0.14.1 / version code 45**;
 package `com.klownicle.familyframe`; tested on the rooted stock Android 8.1/API27 frame.
 
 The app talks to the [Family Frames manager](https://github.com/klownicle/family-frames-manager).
@@ -60,6 +60,12 @@ material and is not covered by this project's MIT License. No endorsement is imp
 * [Scheduled dimming, brightness restoration, photo alignment and library controls](docs/display-controls.md)
 
 
+
 ## Presentation-only library overrides0.14.0
 
 Android **0.14.0 / build44** and manager **0.14.0** remove per-library Photo Order. Image Alignment and Photo Fit remain in two compact columns with Default inheritance. The main Photo Order controls every eligible library, online and offline. Old order fields are ignored/retired without changing sharing or the primary cache. See [behavior and migration](docs/secondary-cache-and-libraries.md).
+
+
+## Failed-photo recovery0.14.1
+
+Android **0.14.1/build45** skips an isolated unusable preview and requests a replacement while keeping verified cached files. Online playback advances past bad previews. No manager deployment is needed; manager **0.14.0** is compatible. See [behavior, safeguards and validation](docs/failed-photo-handling.md).

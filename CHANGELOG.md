@@ -1,5 +1,11 @@
 # Changelog
 
+## Android0.14.1/code45 - 2026-12-11
+
+- Skip an isolated unusable primary preview and request a replacement, retaining existing verified cached photos instead of indefinitely retrying one broken item. Use the existing manager0.14.0 replacement API.
+- Advance the online cursor past photo-specific preview failures and try another candidate in a bounded pass, persisting progress across app restart. Preserve connection/auth/storage retry and scope fences.
+- Record replacement in Sync & activity; bound automatic replacement during broader upstream failures. Native policy/store suites and original-signer APK build pass; physical acceptance follows owner approval/install. See PHOTO_FAILURE_RECOVERY.md.
+
 ## Android0.14.0/code44 / manager0.14.0 - 2026-12-11
 
 - Remove per-library Photo Order from the manager and device Libraries page; retain Image Alignment and Photo Fit in two compact columns. Keep one atomic Save libraries action.
