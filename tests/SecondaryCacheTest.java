@@ -1,0 +1,28 @@
+package com.klownicle.familyframe;
+import android.content.Context;import org.json.*;import java.io.*;import java.nio.file.*;import java.util.*;
+public class SecondaryCacheTest {
+ static int checks;static void check(boolean value,String why){checks++;if(!value)throw new AssertionError(why);}
+ static JSONObject photo(String id){return OnlinePlaybackTest.photo(id);}
+ public static void main(String[] args)throws Exception{
+  File root=Files.createTempDirectory("secondary-cache-").toFile();try{
+   PhotoStore store=new PhotoStore(new Context(root));JSONObject manifest=OnlinePlaybackTest.manifest();store.accept(manifest,true);store.setHidden(Collections.emptySet(),Collections.emptyMap());FrameClient client=new FrameClient();store.fetch(client,store.all().get(0));
+   check(store.snapshot(false).secondaryBytes==0,"Primary photos are not duplicated into secondary storage");
+   JSONObject first=store.onlinePhoto(photo("extra"),"scope","");store.fetch(client,first);check(client.downloads==2&&store.snapshot(false).secondaryPhotos==1,"Verified online download is retained immediately");
+   for(int i=0;i<6;i++)store.fetch(client,store.onlinePhoto(photo("next"+i),"scope",""));
+   int before=client.downloads;store.fetch(client,store.onlinePhoto(photo("extra"),"scope",""));check(client.downloads==before,"An expired current/next photo is reused from secondary with no GET");check(store.available().size()==1,"Secondary copies do not expand the primary offline sample");
+   store=new PhotoStore(new Context(root));store.setHidden(Collections.emptySet(),Collections.emptyMap());check(store.snapshot(false).secondaryPhotos==7,"Secondary copies survive restart");store.fetch(client,store.onlinePhoto(photo("extra"),"scope",""));check(client.downloads==before,"Restarted playback reuses secondary bytes");
+   String revision=String.join("",Collections.nCopies(64,"c"));JSONObject edited=photo("extra").put("mediaRevision",revision).put("imageUrl","/api/frame/photos/extra?collectionId=collection&playbackScope=scope&mediaRevision="+revision);store.fetch(client,store.onlinePhoto(edited,"scope",""));check(client.downloads==before+1,"A changed image revision downloads instead of reusing older secondary bytes");
+   String batch=store.secondaryIds();check(batch.split(",").length==7&&store.secondaryIds().isEmpty(),"Revalidation deduplicates revisions and is limited to one batch per minute");
+   Files.write(new File(root,"photos-secondary/extra."+revision+".photo").toPath(),new byte[]{0});store.onlinePhoto(photo("next5"),"scope","");JSONObject owned=store.onlinePhoto(edited,"scope","");boolean corrupted=false;try{store.fetch(client,owned);}catch(IOException expected){corrupted=true;}check(corrupted,"A corrupted secondary copy is rejected by preview validation");int failedGet=client.downloads;store.fetch(client,owned);check(client.downloads==failedGet+1,"Bad secondary bytes are discarded so the next attempt can download a valid image");
+   JSONObject revoked=new JSONObject(manifest.toString());revoked.getJSONObject("playback").put("secondaryCheckedIds",new JSONArray().put("extra")).put("secondaryRetained",new JSONArray());store.accept(revoked,true);check(store.snapshot(false).secondaryPhotos==6,"Server revalidation removes revoked secondary copies");
+   store.setHidden(new HashSet<>(Arrays.asList("next0")),Collections.emptyMap());check(store.snapshot(false).secondaryPhotos==5,"Hiding a photo removes its secondary copies");store.setHidden(Collections.emptySet(),Collections.emptyMap());
+   store.clearPhotos();check(store.snapshot(false).secondaryPhotos==0&&store.available().isEmpty(),"Clear cache clears primary and secondary together");
+   store.fetch(client,store.onlinePhoto(photo("again"),"scope",""));JSONObject other=new JSONObject(manifest.toString()).put("collectionId","other");store.accept(other,true);check(store.snapshot(false).secondaryPhotos==0,"Changing collection identity clears old secondary bytes");
+   File fake=new File(root,"verified");Files.write(fake.toPath(),new byte[]{1,2});final SecondaryCache[] reference={null};long budget=CachePolicy.DEFAULT_BUDGET;reference[0]=new SecondaryCache(new File(root,"limited"),()->CachePolicy.FREE_FLOOR+2*CachePolicy.STAGING+4-(reference[0]==null?0:reference[0].bytes()));SecondaryCache limited=reference[0];limited.bind("collection","");
+   limited.retain(photo("one"),fake,budget,0);limited.retain(photo("two"),fake,budget,0);check(limited.count()==2&&limited.bytes()==4,"Secondary fills only space beyond primary headroom and reserve");limited.retain(photo("three"),fake,budget,0);check(limited.count()==2&&limited.has(photo("one"))&&limited.state(budget,0).equals("full"),"Full secondary keeps existing copies without rotation");File restored=new File(root,"restored");check(limited.restore(photo("one"),restored)&&restored.length()==2,"Full cache still serves existing copies");
+   check(SecondaryCache.room(CachePolicy.FREE_FLOOR-1,budget,0)==0,"No secondary growth below the free-space floor");check(SecondaryCache.room(CachePolicy.FREE_FLOOR+2*CachePolicy.STAGING+99,budget,0)==99,"Bounded primary/download working space is reserved in addition to 1 GiB");
+   limited.retain(photo("../bad"),fake,budget,0);check(limited.count()==2,"Invalid IDs cannot escape the secondary directory");limited.clear();check(limited.count()==0&&limited.bytes()==0,"Explicit clearing resets full status and storage accounting");
+   System.out.println("Passed "+checks+" secondary reuse/restart/revocation/full/reserve/clear assertions.");
+  }finally{try(java.util.stream.Stream<Path> paths=Files.walk(root.toPath())){for(Path p:paths.sorted(Comparator.reverseOrder()).toArray(Path[]::new))Files.deleteIfExists(p);}}
+ }
+}

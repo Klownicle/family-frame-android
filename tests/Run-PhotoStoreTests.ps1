@@ -10,8 +10,10 @@ $app=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $classes=Join-Path $app 'build\photo-store-tests'
 [void](New-Item -ItemType Directory -Path $classes -Force)
 $sources=@(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'host') -Filter '*.java' -Recurse -File | ForEach-Object FullName)
-foreach($name in @('PhotoStore','PhotoIdentity','CachePolicy','CacheLeases','CacheLiveFiles','StorageGate','HiddenStore','HiddenSync','OnlinePlayback','DayPlayback','TodayPlayback','LibraryRotation')){$sources+=Join-Path $app "src\main\java\com\klownicle\familyframe\$name.java"}
+foreach($name in @('PhotoStore','SecondaryCache','PhotoIdentity','CachePolicy','CacheLeases','CacheLiveFiles','StorageGate','HiddenStore','HiddenSync','OnlinePlayback','LibraryPlayback','DayPlayback','TodayPlayback','LibraryRotation')){$sources+=Join-Path $app "src\main\java\com\klownicle\familyframe\$name.java"}
 $sources+=Join-Path $PSScriptRoot 'OnlinePlaybackTest.java'
+$sources+=Join-Path $PSScriptRoot 'SecondaryCacheTest.java'
+$sources+=Join-Path $PSScriptRoot 'LibraryPlaybackTest.java'
 $sources+=Join-Path $PSScriptRoot 'TodayPlaybackTest.java'
 $sources+=Join-Path $PSScriptRoot 'LibraryRotationTest.java'
 $sources+=Join-Path $PSScriptRoot 'PhotoStoreRevisionTest.java'
@@ -41,3 +43,9 @@ if($LASTEXITCODE -ne 0){throw 'Online-first playback lifecycle tests failed.'}
 if($LASTEXITCODE -ne 0){throw 'Today playback lifecycle tests failed.'}
 & (Join-Path $JavaBin 'java.exe') -cp "$classes;$JsonJar" com.klownicle.familyframe.LibraryRotationTest
 if($LASTEXITCODE -ne 0){throw 'Library rotation lifecycle tests failed.'}
+
+& (Join-Path $JavaBin 'java.exe') -cp "$classes;$JsonJar" com.klownicle.familyframe.SecondaryCacheTest
+if($LASTEXITCODE -ne 0){throw 'Secondary cache lifecycle tests failed.'}
+
+& (Join-Path $JavaBin 'java.exe') -cp "$classes;$JsonJar" com.klownicle.familyframe.LibraryPlaybackTest
+if($LASTEXITCODE -ne 0){throw 'Library override lifecycle tests failed.'}
