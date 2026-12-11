@@ -9,7 +9,7 @@
 > Read [the full usage and support disclaimer](DISCLAIMER.md). Third-party rights remain unchanged.
 
 A native, photo-only Immich-connected family frame with offline caching, touch controls,
-on-device settings and user-approved software updates. **0.13.0 / version code 43**;
+on-device settings and user-approved software updates. **0.14.0 / version code 44**;
 package `com.klownicle.familyframe`; tested on the rooted stock Android 8.1/API27 frame.
 
 The app talks to the [Family Frames manager](https://github.com/klownicle/family-frames-manager).
@@ -60,17 +60,6 @@ material and is not covered by this project's MIT License. No endorsement is imp
 * [Scheduled dimming, brightness restoration, photo alignment and library controls](docs/display-controls.md)
 
 
+## Presentation-only library overrides0.14.0
 
-
-
-## Secondary cache and per-library playback0.12.0
-
-Android **0.12.0 / build42** and manager **0.12.0** add an automatic secondary cache for encountered online photos and per-library Photo Order, Image Alignment and Photo Fit overrides. Primary offline selection stays unchanged; Default inherits the main setting. Clear cache clears both tiers. See [behavior, storage safeguards and validation](docs/secondary-cache-and-libraries.md).
-
-
-
-
-
-## Offline playback and compact libraries0.13.0
-
-Android **0.13.0 / build43** and manager **0.13.0** use one **Save libraries** action for attachments and overrides, compact library rows, explicitly primary-only cache galleries, and offline playback from both cache tiers with saved/local slideshow and per-library settings. See [behavior, legacy metadata migration and storage safeguards](docs/secondary-cache-and-libraries.md).
+Android **0.14.0 / build44** and manager **0.14.0** remove per-library Photo Order. Image Alignment and Photo Fit remain in two compact columns with Default inheritance. The main Photo Order controls every eligible library, online and offline. Old order fields are ignored/retired without changing sharing or the primary cache. See [behavior and migration](docs/secondary-cache-and-libraries.md).
