@@ -80,3 +80,8 @@ Local checks passed:66 admin tests/build; native policy/cache host suites includ
 ## Failed-photo recovery0.14.1
 
 All native policy and production-store host suites passed, including25 failed-photo policy assertions,8 primary replacement/reuse/fence assertions and24 online-first lifecycle assertions. The original-signer APK verifies; all79 core source hashes match this source export. Manager0.14.0 and launcher0.5.0 are unchanged; existing37 manager integration groups/deployment checks belong to0.14.0, not a new manager run. Physical acceptance follows owner approval/install; no APK was approved or installed by the agent. Host image adapters are synthetic.
+
+
+## Known Wi-Fi networks0.14.2
+
+Native policy suite passed, including20 saved-network assertions. API27 APK compilation and original-signer verification passed. On the physical pilot, the production APK helper rejected a changed identity and removed a temporary unconnected system-owned saved network; a fresh process confirmed absence and the active hotspot/IP was unchanged. No APK was installed or approved. Touchscreen layout, Cancel, and connected-network forgetting await owner-approved installation. Manager0.14.0 and launcher0.5.0 are unchanged.

@@ -39,6 +39,8 @@ and timezone. Connection has certificate/hostname/validity checks. See reliabili
 
 ## Wi-Fi and connection
 
+Wi-Fi → **Known Networks** lists all saved networks, even out of range. Use a row’s **Forget** action and confirm to remove its saved connection/password. The connected network disconnects if forgotten; another saved network may be selected by Android. **Nearby Networks** returns to scanning. See [details and limitations](known-wifi-networks.md).
+
 Our Wi-Fi section lists networks, connects/reconnects saved networks, shows network details and
 offers Disconnect. Scanning can require Android location permission/services. Connection Setup
 edits HTTPS server URL and configurable custom headers, retains the header when host changes,
@@ -119,6 +121,7 @@ Display & sound offers simulated dimming, Off by default, with 1–6 hour lead t
 ## Touch-wake idle timer0.11.1
 
 During scheduled sleep, each subsequent touch or ongoing swipe restarts the Touch-wake duration from the latest interaction. The original wake gesture remains consumed. Playback and background network work do not extend it. After the configured time without touch activity, supported backlight sleep resumes. See [sleep and touch wake](backlight-sleep.md).
+
 
 
 
