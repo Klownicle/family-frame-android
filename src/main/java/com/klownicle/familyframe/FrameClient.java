@@ -68,9 +68,9 @@ final class FrameClient {
             status=connection.getResponseCode();check(status);
             String type = connection.getContentType();
             if (imageOnly && (type == null || !(type.startsWith("image/jpeg") || type.startsWith("image/png") || type.startsWith("image/webp"))))
-                throw new IOException("The server returned an unsupported photo format.");
+                throw new PhotoRejected("The server returned an unsupported photo format.");
             long length = connection.getContentLengthLong();
-            if (length > maximum) throw new IOException("The download exceeds the frame's size limit.");
+            if (length > maximum) throw new PhotoRejected("The download exceeds the frame's size limit.");
             StorageGate.require(destination.getParentFile(),Math.max(0,length));
             try (InputStream in = connection.getInputStream(); FileOutputStream out = new FileOutputStream(destination)) {
                 byte[] buffer = new byte[32768]; int n; long total = 0;
@@ -78,7 +78,7 @@ final class FrameClient {
                     if(observed&&n>0)observe(n);
                     if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
                     if(System.nanoTime()-started>deadlineNanos)throw new IOException("The download took too long; it will be retried.");
-                    total += n; if (total > maximum) throw new IOException("The download exceeds the frame's size limit.");
+                    total += n; if (total > maximum) throw new PhotoRejected("The download exceeds the frame's size limit.");
                     StorageGate.require(destination.getParentFile(),n);out.write(buffer, 0, n);
                 }
                 if(observed){observe(0);observed=false;}

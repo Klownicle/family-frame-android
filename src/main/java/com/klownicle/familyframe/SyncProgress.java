@@ -54,6 +54,7 @@ final class SyncProgress {
     synchronized void transferEnd(long pass,Scope expected){if(!valid(pass,expected)||!transferActive)return;activeMillis+=Math.max(0,monotonic.getAsLong()-transferStart);transferActive=false;action=Action.VERIFYING;}
     synchronized void saved(long pass,Scope expected){if(!valid(pass,expected))return;downloaded++;log("Verified photo saved; "+downloaded+" this pass");action=Action.PLANNING;}
     synchronized void deferred(long pass,Scope expected){if(!valid(pass,expected))return;notRetained++;log("Photo deferred by cache policy");action=Action.PLANNING;}
+    synchronized void replaced(long pass,Scope expected){if(!valid(pass,expected))return;log("Failed photo skipped; replacement requested");action=Action.PLANNING;}
     synchronized void failure(long pass,Scope expected,Failure kind,int http,boolean photo){
         if(!valid(pass,expected))return;passError=true;if(photo)failures++;
         String detail=kind==Failure.TIMEOUT?"request timed out":kind==Failure.AUTHORIZATION?"authorization needs attention":kind==Failure.HTTP?"server response":kind==Failure.CONNECTION?"connection unavailable":kind==Failure.STORAGE?"storage unavailable":"request could not complete";

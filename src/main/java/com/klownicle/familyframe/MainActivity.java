@@ -52,6 +52,7 @@ public final class MainActivity extends Activity {
     private final Deque<String> previousPhotos = new ArrayDeque<>(), forwardPhotos = new ArrayDeque<>();
     private final NewPhotoQueue newPhotos = new NewPhotoQueue(12);
     private CoalescingSync syncRequests;
+    private final CacheFailureRecovery cacheFailureRecovery=new CacheFailureRecovery();
     private VpnRecovery vpnRecovery;
     private RemoteSupport remoteSupport;
     private View remoteIndicator;
@@ -529,7 +530,13 @@ public final class MainActivity extends Activity {
                     updateSyncCounts(pass,progressScope);
                 }catch(Exception failure){
                     if(session!=generation.get()||destroyed||Thread.currentThread().isInterrupted())return;
-                    store.failed(photo,SystemClock.elapsedRealtime());failedPhotos++;syncProgress.failure(pass,progressScope,syncFailure(failure),httpStatus(failure),true);updateSyncCounts(pass,progressScope);continue;
+                    store.failed(photo,SystemClock.elapsedRealtime());failedPhotos++;syncProgress.failure(pass,progressScope,syncFailure(failure),httpStatus(failure),true);updateSyncCounts(pass,progressScope);
+                    try{
+                        if(cacheFailureRecovery.replace(client,store,photo,failure,progressScope.collection,progressScope.generation,()->session==generation.get()&&!destroyed,SystemClock.elapsedRealtime())){
+                            syncProgress.replaced(pass,progressScope);if(manualPass)manualSyncRequested.set(true);requestSync(0);break;
+                        }
+                    }catch(Exception replacementFailed){/* Keep saved photos and normal connection retry; never clear the cache. */}
+                    continue;
                 }
                 if(session!=generation.get()||destroyed)return;
                 String photoCollection=photo.optString("_cacheCollection","legacy"),photoId=photo.optString("id");

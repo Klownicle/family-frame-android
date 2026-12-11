@@ -48,8 +48,9 @@ final class OnlinePlayback {
             selectedRevision=playback.optString("sequenceRevision");int sourceCount=count,todayCount=playback.optInt("today",0);laneName="all";if(settings!=null&&"on-this-day".equals(settings.optString("order"))){int today=todayCount,weight=DayPlayback.weight(settings.optInt("onThisDayWeightPercent",50),today,sourceCount-today);laneName=random.nextInt(100)<weight?"day":"other";}
             laneKey=laneName;cursor=new JSONObject(lane(laneKey).toString());selectedScope=scope;collection=store.collectionId();epoch=store.generation();
         }
-        JSONObject photo=null;
+        JSONObject photo=null,owned=null;long deadline=System.nanoTime()+15000000000L;
         for(int attempt=0;attempt<4;attempt++){
+            if(attempt>0&&System.nanoTime()>deadline)break;
             JSONObject request=new JSONObject().put("collectionId",collection).put("scope",selectedScope).put("seed",cursor.getString("seed")).put("after",cursor.optString("after")).put("previous",cursor.optString("previous")).put("lane",laneName);
             JSONObject response;
             try{response=client.json("/api/frame/playback",request,true);}catch(FrameClient.HttpFailure failure){if(failure.status!=409)throw failure;synchronized(this){if(selectedScope.equals(scope))cursors.remove(laneKey);}throw new IOException("Playback collection needs synchronization.");}
@@ -57,10 +58,17 @@ final class OnlinePlayback {
             photo=response.optJSONObject("photo");
             if(photo==null){if(!response.optBoolean("exhausted"))throw new IOException("Invalid playback response.");cursor=new JSONObject().put("seed",UUID.randomUUID().toString().replace("-","")).put("after","").put("previous",current);continue;}
             if(disabledSources.contains(photo.optString("sourceId"))||!store.visible(photo.optString("id"))||!TodayPlayback.allows(photo,LibraryPlayback.settings(store.manifest().optJSONObject("settings"),photo),System.currentTimeMillis())||!LibraryRotation.allows(photo,store.manifest(),store.manifest().optJSONObject("settings"),disabledSources,System.currentTimeMillis())){cursor.put("after",photo.optString("id"));photo=null;continue;}
+            owned=store.onlinePhoto(photo,selectedScope,current);awaitTransfer(owned);
+            try{if(!store.fetch(client,owned)||!store.hasCurrent(owned))throw new IOException("Online photo could not be prepared.");}
+            catch(Exception failure){
+                if(!PhotoFailurePolicy.assetFailure(failure))throw failure;
+                cursor.put("after",photo.getString("id"));
+                synchronized(this){if(!selectedScope.equals(store.onlineScope())||!epoch.equals(store.generation()))return;cursors.put(laneKey,new JSONObject(cursor.toString()));FrameConfig.writeAtomic(cursorFile,cursors.toString());}
+                owned=null;photo=null;continue;
+            }
             break;
         }
-        if(photo==null)throw new IOException("No playable online photo is available yet.");
-        JSONObject owned=store.onlinePhoto(photo,selectedScope,current);awaitTransfer(owned);if(!store.fetch(client,owned)||!store.hasCurrent(owned))throw new IOException("Online photo could not be prepared.");
+        if(owned==null)throw new IOException("No playable online photo is available yet.");
         synchronized(this){if(!selectedScope.equals(store.onlineScope())||!epoch.equals(store.generation())||!store.canDisplay(owned))return;
             readyCursor=cursor;readyTotal=count;readyRevision=selectedRevision;history.put(owned.getString("id"),owned);while(history.size()>200)history.remove(history.keySet().iterator().next());ready=owned;readyLane=laneKey;readyAt=now;
         }

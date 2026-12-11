@@ -273,9 +273,9 @@ final class PhotoStore {
             secondaryHit=secondary.restore(photo,partial);
             if(!secondaryHit)client.download(photo.getString("imageUrl"),partial,MAX_PHOTO_BYTES,true);
             BitmapFactory.Options options=new BitmapFactory.Options();options.inJustDecodeBounds=true;BitmapFactory.decodeFile(partial.getPath(),options);
-            if(options.outWidth<=0||options.outHeight<=0||(long)options.outWidth*options.outHeight>100000000L)throw new IOException("A photo could not be decoded safely.");
+            if(options.outWidth<=0||options.outHeight<=0||(long)options.outWidth*options.outHeight>100000000L)throw new PhotoRejected("A photo could not be decoded safely.");
             int sample=1;while(options.outWidth/sample>2560||options.outHeight/sample>1600)sample*=2;options.inJustDecodeBounds=false;options.inSampleSize=sample;options.inPreferredConfig=Bitmap.Config.RGB_565;
-            Bitmap verified=BitmapFactory.decodeFile(partial.getPath(),options);if(verified==null)throw new IOException("A photo could not be decoded safely.");verified.recycle();
+            Bitmap verified=BitmapFactory.decodeFile(partial.getPath(),options);if(verified==null)throw new PhotoRejected("A photo could not be decoded safely.");verified.recycle();
             synchronized(this){
                 if(!owns(photo))return true;observedSizes.put(target.getName(),partial.length());Usage usage=maintain();JSONObject wanted=wanted(photo);List<String> victims=replacement(wanted,entries(),usage.retained,partial.length());
                 if(budget!=requestedBudget||usage.retained+usage.staging>budget){state="budget-limited";return false;}
