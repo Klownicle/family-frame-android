@@ -17,6 +17,15 @@ public final class SavedWifiTest {
         check(!WifiPolicy.savedMatch(null,stored,WifiPolicy.Security.OPEN,2,true,false,false,false),"Missing requested SSID rejected");
         check(!WifiPolicy.savedMatch(ssid,null,WifiPolicy.Security.OPEN,2,true,false,false,false),"Missing saved SSID rejected");
         String quoted="The \"home\" network";check(WifiPolicy.savedMatch(quoted,WifiPolicy.quoted(quoted),WifiPolicy.Security.WPA2_PERSONAL,3,false,true,true,false),"Quoted SSID matching preserves exact identity");
+        String security="{1}|{1}|{}";
+        check(WifiPolicy.sameSavedNetwork(0,stored,security,0,stored,security),"Forget accepts exact confirmed identity, including network zero");
+        check(!WifiPolicy.sameSavedNetwork(-1,stored,security,-1,stored,security),"Forget rejects invalid network IDs");
+        check(!WifiPolicy.sameSavedNetwork(3,stored,security,4,stored,security),"Forget cannot follow a changed ID");
+        check(!WifiPolicy.sameSavedNetwork(3,stored,security,3,WifiPolicy.quoted("Other"),security),"Reused ID cannot remove another SSID");
+        check(!WifiPolicy.sameSavedNetwork(3,stored,security,3,stored,"{0}|{}|{}"),"Reused ID with different security is rejected");
+        check(!WifiPolicy.sameSavedNetwork(3,null,security,3,null,security),"Missing SSID fails closed");
+        check(!WifiPolicy.sameSavedNetwork(3,stored,null,3,stored,null),"Missing security fails closed");
+        check(WifiPolicy.sameSavedNetwork(3,WifiPolicy.quoted(quoted),security,3,WifiPolicy.quoted(quoted),security),"Exact quoted identity retained when forgetting");
         System.out.println("Saved Wi-Fi metadata matching assertions passed: "+checks);
     }
 }
