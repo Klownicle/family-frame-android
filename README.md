@@ -9,7 +9,7 @@
 > Read [the full usage and support disclaimer](DISCLAIMER.md). Third-party rights remain unchanged.
 
 A native, photo-only Immich-connected family frame with offline caching, touch controls,
-on-device settings and user-approved software updates. **0.11.1 / version code 41**;
+on-device settings and user-approved software updates. **0.12.0 / version code 42**;
 package `com.klownicle.familyframe`; tested on the rooted stock Android 8.1/API27 frame.
 
 The app talks to the [Family Frames manager](https://github.com/klownicle/family-frames-manager).
@@ -58,3 +58,11 @@ material and is not covered by this project's MIT License. No endorsement is imp
 * [Backlight-off sleep and configurable touch wake](docs/backlight-sleep.md)
 
 * [Scheduled dimming, brightness restoration, photo alignment and library controls](docs/display-controls.md)
+
+
+
+
+
+## Secondary cache and per-library playback0.12.0
+
+Android **0.12.0 / build42** and manager **0.12.0** add an automatic secondary cache for encountered online photos and per-library Photo Order, Image Alignment and Photo Fit overrides. Primary offline selection stays unchanged; Default inherits the main setting. Clear cache clears both tiers. See [behavior, storage safeguards and validation](docs/secondary-cache-and-libraries.md).

@@ -1,5 +1,12 @@
 # Changelog
 
+## Android 0.12.0/code42 / manager 0.12.0 - 2026-12-11
+
+- Retain verified online previews in an automatic secondary cache. Reuse primary then secondary bytes before downloading, preserve the primary offline sample, keep a 1 GiB floor plus bounded working space, stop secondary growth at capacity and continue streaming uncached photos.
+- Report secondary bytes/count/full state with an additional blue storage segment on the frame and manager. Clear cache clears both tiers. Revalidate secondary copies in bounded rotating batches; discard hidden, revoked, revised or corrupt copies.
+- Add source-specific Photo Order, Image Alignment and Photo Fit overrides with Default inheritance. Expose them beside management library checkboxes and in the on-device Libraries submenu. Keep independent online source cursors when orders differ and preserve source chronology across unrelated Today date rollovers.
+- Preserve existing sharing, cache selection, source toggles, launcher and APK approval. Local unit/host/build checks, all35 isolated HTTP integration groups and deployed browser override controls passed. The separate manager deployed with backups and preservation checks. Physical-frame acceptance follows owner approval/install. See SECONDARY_CACHE_AND_LIBRARIES.md.
+
 ## Android 0.11.1/code41 - 2026-12-11
 
 - Treat temporary touch wake during scheduled sleep as an inactivity timeout. Each touch, including ongoing swipes and the first wake gesture release, restarts the configured re-sleep interval.
