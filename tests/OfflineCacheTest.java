@@ -29,7 +29,7 @@ public class OfflineCacheTest {
    check(client.downloads==downloads,"Offline catalog and decode issue no image requests");
    long now=Instant.parse("2026-12-11T17:00:00Z").toEpochMilli();JSONObject local=new JSONObject(settings.toString()).put("order","today").put("libraryOverrides",new JSONObject().put("one",new JSONObject().put("order","chronological").put("alignment","top").put("fit","contain")));
    List<JSONObject> eligible=LibraryPlayback.offlineAvailable(store.offlinePhotos(),manifest,local,Collections.emptySet(),now);
-   check(ids(eligible).equals(new HashSet<>(Arrays.asList("cached","first","today"))),"Offline Today and chronological source override use both caches and exclude other-day Default photos");
+   check(ids(eligible).equals(new HashSet<>(Arrays.asList("today"))),"Offline global Today ignores obsolete order overrides and excludes other-day photos");
    JSONObject resolved=LibraryPlayback.settings(local,saved);check(resolved.optString("fit").equals("contain")&&resolved.optString("photoAlignment").equals("top"),"Offline secondary photos resolve the same per-library Fit and alignment overrides");
    local.put("fit","contain").put("photoAlignment","top");check(LibraryPlayback.settings(local,store.availablePhoto("today")).optString("fit").equals("contain"),"Offline Default presentation follows local main-setting edits");
    local=new JSONObject(settings.toString()).put("order","chronological");eligible=LibraryPlayback.offlineAvailable(store.offlinePhotos(),manifest,local,Collections.singleton("two"),now);check(ids(eligible).equals(new HashSet<>(Arrays.asList("cached","first"))),"Disabling a library offline excludes that source from both tiers");
