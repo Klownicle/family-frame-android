@@ -158,6 +158,9 @@ public final class MainActivity extends Activity {
     @Override public void onWindowFocusChanged(boolean focused) { super.onWindowFocusChanged(focused); if (focused) immersive();updateSleep();refreshCountdown(); }
     @Override public boolean dispatchTouchEvent(MotionEvent event){
         int action=event.getActionMasked();
+        // Physical/approved remote touch activity renews the idle timer, including drags
+        // and the wake tap's release. Playback, polling and cancelled input do not.
+        if(action!=MotionEvent.ACTION_CANCEL)wakeUntil=SleepPolicy.touchWakeUntil(isSleepScheduled(),SystemClock.elapsedRealtime(),effectiveInt("sleepWakeMinutes",1,1,30),wakeUntil);
         if(wakeTouch){if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)wakeTouch=false;return true;}
         if(action==MotionEvent.ACTION_DOWN&&sleeping){wakeTouch=true;wakeUntil=SleepPolicy.wakeUntil(SystemClock.elapsedRealtime(),effectiveInt("sleepWakeMinutes",1,1,30));updateSleep();showControls();return true;}
         if(action==MotionEvent.ACTION_DOWN)settingsTouching=true;
@@ -583,10 +586,11 @@ public final class MainActivity extends Activity {
         AudioManager audio=(AudioManager)getSystemService(AUDIO_SERVICE);int volume=effectiveInt("volume",30,0,100);
         try{audio.setStreamVolume(AudioManager.STREAM_MUSIC,Math.round(audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)*volume/100f),0);}catch(SecurityException ignored){}
     }
+    private boolean isSleepScheduled(){return clockReady&&config!=null&&store.manifest().has("settings")&&SleepPolicy.scheduled(effectiveString("sleepStart","22:00"),effectiveString("sleepEnd","07:00"),effectiveString("timezone","America/New_York"),System.currentTimeMillis());}
     private void updateSleep() {
         if(picture==null)return;
         boolean interactive=resumed&&hasWindowFocus()&&!setupOpen&&settingsPage==null;
-        boolean scheduled=clockReady&&config!=null&&store.manifest().has("settings")&&SleepPolicy.scheduled(effectiveString("sleepStart","22:00"),effectiveString("sleepEnd","07:00"),effectiveString("timezone","America/New_York"),System.currentTimeMillis());
+        boolean scheduled=isSleepScheduled();
         boolean shouldSleep=SleepPolicy.asleep(scheduled,interactive,SystemClock.elapsedRealtime(),wakeUntil);
         if(shouldSleep!=sleeping){
             sleeping=shouldSleep;
@@ -641,7 +645,7 @@ public final class MainActivity extends Activity {
     private void displayPage(LinearLayout body){
         LinearLayout levels=card(body,"Make yourself comfortable");addSlider(levels,"Brightness","brightness",75);addSlider(levels,"Volume","volume",30);
         choice(levels,"Touch-wake duration",new String[]{"1 minute","2 minutes","5 minutes","10 minutes","15 minutes","30 minutes"},SleepPolicy.wakeMinutes(effectiveInt("sleepWakeMinutes",1,1,30)),SleepPolicy.WAKE_MINUTES,value->saveSharedSetting("sleepWakeMinutes",Integer.toString(value)));
-        marginAdd(levels,label("During scheduled sleep the backlight is off and playback pauses. Tap once to wake for this duration; the wake tap does not press other controls.",17,MUTED),12);
+        marginAdd(levels,label("During scheduled sleep the backlight is off and playback pauses. Tap once to wake; each touch restarts this idle timer. The wake tap does not press other controls.",17,MUTED),12);
         LinearLayout dim=card(body,"Simulated evening light");dimmingToggle(dim);marginAdd(dim,button("Configure simulated dimming",()->showSection("dimming",false)),8);dimmingStatus=label(dimming.status(),17,MINT);marginAdd(dim,dimmingStatus,10);dimmingStatus.setVisibility(effectiveBoolean("simulatedDimmingEnabled",false)?View.VISIBLE:View.GONE);
     }
     private void dimmingToggle(LinearLayout parent){Switch enabled=new Switch(this);enabled.setText("Simulated light dimming before sleep");FrameUi.switchStyle(enabled);enabled.setChecked(effectiveBoolean("simulatedDimmingEnabled",false));marginAdd(parent,enabled,8);enabled.setOnCheckedChangeListener((view,on)->{saveSharedSetting("simulatedDimmingEnabled",Boolean.toString(on));if(settingsPage!=null)showSection((String)settingsPage.getTag(),false);});}

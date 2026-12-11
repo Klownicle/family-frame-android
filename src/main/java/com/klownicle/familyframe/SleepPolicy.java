@@ -8,6 +8,7 @@ final class SleepPolicy {
     static final long LEASE_MILLIS=8000;
     static int wakeMinutes(int value){for(int allowed:WAKE_MINUTES)if(value==allowed)return value;return 1;}
     static long wakeUntil(long elapsed,int minutes){return elapsed+wakeMinutes(minutes)*60000L;}
+    static long touchWakeUntil(boolean scheduled,long elapsed,int minutes,long previous){return scheduled?wakeUntil(elapsed,minutes):previous;}
     static boolean scheduled(String start,String end,String zone,long wallTime){
         try{LocalTime a=LocalTime.parse(start),b=LocalTime.parse(end),now=Instant.ofEpochMilli(wallTime).atZone(ZoneId.of(zone)).toLocalTime();if(a.equals(b))return false;return a.isBefore(b)?!now.isBefore(a)&&now.isBefore(b):!now.isBefore(a)||now.isBefore(b);}catch(Exception invalid){return false;}
     }
