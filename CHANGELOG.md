@@ -1,5 +1,11 @@
 # Changelog
 
+## Android0.14.2/code46 - 2026-12-11
+
+- Add Wi-Fi → Known Networks with saved entries, connected status and individual confirmed Forget actions, including out-of-range networks. Keep nearby scanning and Disconnect available.
+- Verify exact network identity before removal, block overlapping changes, and support API27 entries saved by another app through a fixed system-UID Android-service helper. Preserve enrollment, photo caches and network protection.
+- Native policies and original-signer build pass. Physical production-helper checks confirm stale identity refusal and targeted temporary-network removal without changing the connected hotspot. Touchscreen acceptance follows owner-approved install. See KNOWN_WIFI_NETWORKS.md.
+
 ## Android0.14.1/code45 - 2026-12-11
 
 - Skip an isolated unusable primary preview and request a replacement, retaining existing verified cached photos instead of indefinitely retrying one broken item. Use the existing manager0.14.0 replacement API.

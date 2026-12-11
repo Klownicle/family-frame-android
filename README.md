@@ -9,7 +9,7 @@
 > Read [the full usage and support disclaimer](DISCLAIMER.md). Third-party rights remain unchanged.
 
 A native, photo-only Immich-connected family frame with offline caching, touch controls,
-on-device settings and user-approved software updates. **0.14.1 / version code 45**;
+on-device settings and user-approved software updates. **0.14.2 / version code 46**;
 package `com.klownicle.familyframe`; tested on the rooted stock Android 8.1/API27 frame.
 
 The app talks to the [Family Frames manager](https://github.com/klownicle/family-frames-manager).
@@ -69,3 +69,8 @@ Android **0.14.0 / build44** and manager **0.14.0** remove per-library Photo Ord
 ## Failed-photo recovery0.14.1
 
 Android **0.14.1/build45** skips an isolated unusable preview and requests a replacement while keeping verified cached files. Online playback advances past bad previews. No manager deployment is needed; manager **0.14.0** is compatible. See [behavior, safeguards and validation](docs/failed-photo-handling.md).
+
+
+## Known Wi-Fi networks0.14.2
+
+Android **0.14.2 / build46** adds Wi-Fi → Known Networks and confirmed per-network Forget actions, including saved networks outside scan range. Frame enrollment, cached photos and VPN protection are preserved. See [behavior and validation](docs/known-wifi-networks.md).
