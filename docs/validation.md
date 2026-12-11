@@ -52,3 +52,11 @@ Native policy suites passed, including28 sleep/capability checks and9 render-fen
 ## Touch-wake inactivity0.11.1
 
 All native policy suites and the signed APK build passed, including40 sleep/schedule/lease assertions (12 new inactivity cases) and152 dimming/library assertions. Virtual-clock tests cover repeated activity, exact renewed expiry, all configured wake durations and daylight/morning boundaries. The final on-device interaction test follows owner approval/install. The APK was not approved or silently installed.
+
+
+
+
+
+## Secondary cache and library overrides0.12.0
+
+All 35 isolated HTTP integration groups passed with matching controller/test-script hashes, alongside 64 admin tests, the production UI build, native policy/cache host suites, 15 controller library-playback checks and 9 secondary-cache checks. New native suites include 21 secondary-cache and 31 library-playback assertions. The original APK signer and all 76 core source hashes are verified. The manager deployment preserved frame settings/sharing/release choices, its private environment and six existing Immich/network containers. Deployed browser controls passed independent selection, checkbox preservation, Refresh/draft retention and draft discard checks. Real secondary-cache telemetry and physical-frame acceptance follow owner installation; no new APK was approved or installed. Host image decoders are synthetic adapters, not real JPEG/power-cut tests. See [behavior and acceptance boundaries](secondary-cache-and-libraries.md).

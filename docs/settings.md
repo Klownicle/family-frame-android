@@ -35,7 +35,7 @@ guarantee that every cached item must appear before any repeat.
 ## Sleep and clock
 
 Sleep defaults to 22:00-07:00 in the frame time zone; equal times disable it. App0.10.0 switches the verified hardware backlight off while Android stays awake and slideshow playback pauses. Tap to wake for one minute by default; Display & sound offers 1, 2, 5, 10, 15 or 30 minutes. Scheduled wake restores the light. See [backlight behavior and safeguards](backlight-sleep.md). A completely powered-off device needs physical power-on. Date & time offers startup time sync (default On), Sync now, confirmed manual date/time,
-and timezone. About has certificate/hostname/validity checks. See reliability.md for sources/limits.
+and timezone. Connection has certificate/hostname/validity checks. See reliability.md for sources/limits.
 
 ## Wi-Fi and connection
 
@@ -68,12 +68,12 @@ entries **and** 32 KiB, paged six rows at a time; clearing it does not clear pho
 with the process rather than growing on disk indefinitely.
 
 App updates has automatic startup checking (On by default), manual check/download/install and
-version information. An available startup offer times out after 15 seconds without installing.
+version information. An available startup offer remains visible until Update or Do Not Update is chosen; it does not auto-install.
 An update always needs the user's approval; see development.md for integrity checks.
 
 About & controls shows manufacturer/model, Android/firmware, display, memory and app details;
 root/maintenance controls expose USB debugging, app-install permission, startup chooser,
-certificate checking, and confirmed graceful Restart/Power off. USB debugging Off interrupts
+and confirmed graceful Restart/Power off. USB debugging Off interrupts
 the PC's connection; the same touchscreen control can turn it back On. No network ADB is enabled.
 
 ## Shared settings and remote support
@@ -119,3 +119,11 @@ Display & sound offers simulated dimming, Off by default, with 1–6 hour lead t
 ## Touch-wake idle timer0.11.1
 
 During scheduled sleep, each subsequent touch or ongoing swipe restarts the Touch-wake duration from the latest interaction. The original wake gesture remains consumed. Playback and background network work do not extend it. After the configured time without touch activity, supported backlight sleep resumes. See [sleep and touch wake](backlight-sleep.md).
+
+
+
+
+
+## Per-library slideshow settings0.12.0
+
+Slideshow configuration → Libraries keeps the enabled-library switches and adds Photo Order (Default/Shuffle/Chronological), Image Alignment (Default/Top/Bottom) and Photo Fit (Default/Fit/Fill) per library. At least one attached library remains enabled. Default follows later main-setting edits. Storage adds a blue automatic secondary-cache segment, count and full status. Clear cache clears both tiers. See [selection, inheritance and capacity behavior](secondary-cache-and-libraries.md).

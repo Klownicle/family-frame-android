@@ -67,3 +67,11 @@ promotion. Generation checks and live-file leases stop old in-flight work overwr
 collection or deleting a file currently in use. Partial files are cleaned/retried. Logs report
 bounded transient state and never grow permanently. Unsharing on the server reaches an offline
 device only when it reconnects; there is no immediate remote erasure of an offline cache.
+
+
+
+
+
+## Automatic secondary cache0.12.0
+
+Verified online previews outside the primary selection are retained automatically and reused after primary lookup, before downloading again. This does not alter online shuffle or expand the primary offline catalog. Spare capacity respects a 1 GiB free-space floor plus bounded working space. At capacity existing copies remain and uncached photos continue streaming; there is no normal FIFO/LRU rotation. Both tiers clear through Clear cache. See [revision/revocation cleanup, storage accounting and limits](secondary-cache-and-libraries.md).
