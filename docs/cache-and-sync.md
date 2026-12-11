@@ -70,6 +70,12 @@ device only when it reconnects; there is no immediate remote erasure of an offli
 
 
 
+
 ## Automatic secondary cache0.14.0
 
 Verified online previews persist bounded source/date/caption/face metadata. Both tiers participate offline, with secondary files decoded directly under leases. Primary selection stays stable. The gallery is primary-only and Clear cache clears both tiers. Full storage retains existing copies while uncached online selections stream. Older metadata-free copies upgrade through bounded live revalidation. See [migration, settings and cleanup](secondary-cache-and-libraries.md).
+
+
+## Failed-photo handling0.14.1
+
+A single unusable preview no longer keeps an otherwise filled primary selection at499/500 indefinitely: request a replacement and keep the verified files. Online playback skips failed candidates. See [handling and safeguards](failed-photo-handling.md).
