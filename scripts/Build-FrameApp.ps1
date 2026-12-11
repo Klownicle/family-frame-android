@@ -6,8 +6,8 @@ param(
     [string]$BuildToolsVersion = '36.0.0',
     [string]$CompilePlatform = 'android-33',
     [string]$JavaBin = (Split-Path (Get-Command javac -ErrorAction Stop).Source),
-    [ValidateRange(1,2147483647)][int]$VersionCode = 43,
-    [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$')][string]$VersionName = '0.13.0'
+    [ValidateRange(1,2147483647)][int]$VersionCode = 44,
+    [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$')][string]$VersionName = '0.14.0'
 )
 $ErrorActionPreference = 'Stop'
 $project = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
