@@ -66,6 +66,7 @@ public final class MainActivity extends Activity {
     private final AtomicBoolean onlineBusy=new AtomicBoolean();
     private long onlineRetryAt;
     private boolean onlineSelectionPending;
+    private final Map<String,String> lastByLibrary=new HashMap<>();
     private String playbackMode="offline";
     private HiddenStore hidden;
     private HiddenGalleryPage hiddenGallery;
@@ -124,7 +125,7 @@ public final class MainActivity extends Activity {
         store.setBudget(effectiveCacheBudget());
         onlinePlayback=new OnlinePlayback(this,store);
         sharedSettings=new SharedSettingSync(preferences,store,sessionLock,()->config,()->generation.get(),()->{
-            store.setBudget(effectiveCacheBudget());ui.post(()->{if(destroyed)return;applyDisplaySettings();picture.fill("cover".equals(effectiveString("fit","cover")));picture.alignment(effectiveString("photoAlignment","bottom"));resetDeadline();updateSleep();if(renderedPhoto!=null)updateDetails(renderedPhoto);settingsRefreshPending=true;});pollWeather();
+            store.setBudget(effectiveCacheBudget());ui.post(()->{if(destroyed)return;applyDisplaySettings();applyPhotoPlacement(renderedPhoto);resetDeadline();updateSleep();if(renderedPhoto!=null)updateDetails(renderedPhoto);settingsRefreshPending=true;});pollWeather();
         });
         workers.scheduleWithFixedDelay(()->sharedSettings.sync(),1,10,TimeUnit.SECONDS);
         newPhotos.seed(store.collectionId(),photoIds(store.all()),store.manifest().has("frameId"));
@@ -285,8 +286,8 @@ public final class MainActivity extends Activity {
     private Set<String> disabledSourcePreferences(){Set<String> disabled=new HashSet<>();for(Map.Entry<String,?> entry:preferences.getAll().entrySet())if(entry.getKey().startsWith("libraryDisabled_")&&Boolean.TRUE.equals(entry.getValue()))disabled.add(entry.getKey().substring("libraryDisabled_".length()));JSONArray libraries=store.manifest().optJSONArray("libraries");if(libraries!=null)for(int i=0;i<libraries.length();i++){JSONObject item=libraries.optJSONObject(i);if(item!=null&&!preferences.contains("libraryDisabled_"+item.optString("sourceId"))&&!item.optBoolean("enabled",true))disabled.add(item.optString("sourceId"));}return disabled;}
     private JSONObject playbackSettings(){return sharedSettings==null?settings():sharedSettings.snapshot();}
     private Set<String> disabledSources(){Set<String> disabled=disabledSourcePreferences();String active=LibraryRotation.active(store.manifest(),playbackSettings(),disabled,System.currentTimeMillis());if(active!=null){JSONArray libraries=store.manifest().optJSONArray("libraries");if(libraries!=null)for(int i=0;i<libraries.length();i++){JSONObject p=libraries.optJSONObject(i);if(p!=null&&!active.equals(p.optString("sourceId")))disabled.add(p.optString("sourceId"));}}return disabled;}
-    private boolean playbackAllows(JSONObject photo){return TodayPlayback.allows(photo,playbackSettings(),System.currentTimeMillis())&&LibraryRotation.allows(photo,store.manifest(),playbackSettings(),disabledSourcePreferences(),System.currentTimeMillis())&&!disabledSources().contains(photo.optString("sourceId"));}
-    private List<JSONObject> playbackAvailable(){return LibraryRotation.filter(store.playbackAvailable(),store.manifest(),playbackSettings(),disabledSourcePreferences(),System.currentTimeMillis());}
+    private boolean playbackAllows(JSONObject photo){return TodayPlayback.allows(photo,LibraryPlayback.settings(playbackSettings(),photo),System.currentTimeMillis())&&LibraryRotation.allows(photo,store.manifest(),playbackSettings(),disabledSourcePreferences(),System.currentTimeMillis())&&!disabledSources().contains(photo.optString("sourceId"));}
+    private List<JSONObject> playbackAvailable(){JSONObject settings=playbackSettings();List<JSONObject> pool=LibraryPlayback.hasOrders(settings)?store.inventoryPhotos():store.playbackAvailable();pool.removeIf(photo->!TodayPlayback.allows(photo,LibraryPlayback.settings(settings,photo),System.currentTimeMillis()));return LibraryRotation.filter(pool,store.manifest(),settings,disabledSourcePreferences(),System.currentTimeMillis());}
     private void prefetchOnline(){prefetchOnline(false);}
     private void prefetchOnline(boolean interactive){
         if(destroyed||(!interactive&&paused)||sleeping||settingsPage!=null||setupOpen||hideDialogOpen||!resumed||!onlineAllowed()||SystemClock.elapsedRealtime()<onlineRetryAt||onlinePlayback.hasReady()||!onlineBusy.compareAndSet(false,true))return;
@@ -298,7 +299,7 @@ public final class MainActivity extends Activity {
     }
     private void rememberSelection(JSONObject chosen,int direction){
         String id=chosen.optString("id");if(!currentId.isEmpty()&&!currentId.equals(id)){Deque<String> remember=direction<0?forwardPhotos:previousPhotos;remember.addLast(currentId);while(remember.size()>200)remember.removeFirst();}
-        playbackMode=chosen.has("_onlineScope")?"online":"offline";renderPhoto(chosen);
+        lastByLibrary.put(chosen.optString("sourceId"),id);playbackMode=chosen.has("_onlineScope")?"online":"offline";renderPhoto(chosen);
     }
     private void showPhoto(int direction) {
         if(sleeping)return;
@@ -324,9 +325,10 @@ public final class MainActivity extends Activity {
             emptyTitle.setText(hidden==null?"Hidden preferences need attention.":config==null?"A little closer to home.":LibraryRotation.enabled(playbackSettings())?"Waiting for this library's photos.":TodayPlayback.selected(settings())?"Waiting for today's photos.":"Your photos will appear here.");
             emptyNote.setText(LibraryRotation.enabled(playbackSettings())?LibraryRotation.label(store.manifest(),playbackSettings(),disabledSourcePreferences(),System.currentTimeMillis())+". Only this library plays during the current period.":config==null?"Set up your frame to start receiving photos.":TodayPlayback.selected(settings())?(hasNetworkRoute?"Photos taken today in your shared albums or Camera uploads will appear as they arrive.":"No saved photos taken today. Connect to receive new photos."):"Share an album or photos to this frame from your management page.");return;
         }
-        String order=settings().optString("order","shuffle");if("today".equals(order))Collections.sort(available,TodayPlayback::compare);else if("chronological".equals(order))Collections.sort(available,(a,b)->a.optString("takenAt").compareTo(b.optString("takenAt")));
-        int at=-1;for(int i=0;i<available.size();i++)if(currentId.equals(available.get(i).optString("id"))){at=i;break;}
-        int target="on-this-day".equals(order)?DayPlayback.next(random,matchingToday(available),at,settings().optInt("onThisDayWeightPercent",50)):PlaybackChoice.next(random,available.size(),at,!("chronological".equals(order)||"today".equals(order)),direction);
+        JSONObject activeSettings=playbackSettings();String previous=currentId;if(LibraryPlayback.hasOrders(activeSettings)){String source=LibraryPlayback.chooseSource(available,random,currentId);available.removeIf(photo->!source.equals(photo.optString("sourceId")));activeSettings=LibraryPlayback.settings(activeSettings,source);previous=lastByLibrary.getOrDefault(source,"");}
+        String order=activeSettings.optString("order","shuffle");if("today".equals(order)||"chronological".equals(order))Collections.sort(available,LibraryPlayback::compare);
+        int at=-1;for(int i=0;i<available.size();i++)if(previous.equals(available.get(i).optString("id"))){at=i;break;}
+        int target="on-this-day".equals(order)?DayPlayback.next(random,matchingToday(available),at,activeSettings.optInt("onThisDayWeightPercent",50)):PlaybackChoice.next(random,available.size(),at,!("chronological".equals(order)||"today".equals(order)),direction);
         rememberSelection(available.get(target),direction);
     }
 
@@ -352,7 +354,7 @@ public final class MainActivity extends Activity {
                     return;
                 }
                 if(ready==null){store.discard(chosen);syncError="A cached photo could not be displayed. It will be downloaded again.";return;}
-                picture.fill("cover".equals(effectiveString("fit","cover")));picture.alignment(effectiveString("photoAlignment","bottom"));
+                applyPhotoPlacement(chosen);
                 picture.show(ready,focus(chosen),preferences.getBoolean("photoFade",true),nextPhotoAt,paused);renderedId=id;renderedCollection=collection;renderedPhoto=chosen;renderGate.commit();
                 empty.setVisibility(View.GONE); updateDetails(chosen);if(controls.getVisibility()==View.VISIBLE&&!setupOpen&&!sleeping&&hidden!=null)hideButton.setVisibility(View.VISIBLE);
             });
@@ -361,6 +363,7 @@ public final class MainActivity extends Activity {
 
     private void clearPhoto(){renderGate.commit();if(hideButton!=null)hideButton.setVisibility(View.GONE);picture.clear();renderedId="";renderedCollection="";renderedPhoto=null;}
 
+    private void applyPhotoPlacement(JSONObject photo){if(picture==null)return;JSONObject settings=LibraryPlayback.settings(playbackSettings(),photo);picture.fill("cover".equals(settings.optString("fit","cover")));picture.alignment(settings.optString("photoAlignment","bottom"));}
     private FocusRegion focus(JSONObject photo){
         if(!PhotoIdentity.validRevision(photo.optString("mediaRevision","")))return null;
         JSONObject box=photo.optJSONObject("focusRegion");if(box==null)return null;
@@ -414,8 +417,12 @@ public final class MainActivity extends Activity {
         ScrollView scroll=new ScrollView(this);LinearLayout list=column();scroll.addView(list);body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         for(int i=0;i<libraries.length();i++){JSONObject item=libraries.optJSONObject(i);if(item==null)continue;String source=item.optString("sourceId");if(source.isEmpty())continue;Switch toggle=new Switch(this);toggle.setText(item.optString("name","Photo library"));FrameUi.switchStyle(toggle);toggle.setChecked(!preferences.getBoolean("libraryDisabled_"+source,!item.optBoolean("enabled",true)));marginAdd(list,toggle,16);
             final boolean[] restoring={false};toggle.setOnCheckedChangeListener((view,on)->{if(restoring[0])return;if(!on&&!LibraryTogglePolicy.mayDisable(attachedLibraryIds(),disabledSourcePreferences(),source)){restoring[0]=true;toggle.setChecked(true);restoring[0]=false;toast("At least one library must stay enabled.");return;}synchronized(sessionLock){preferences.edit().putBoolean("libraryDisabled_"+source,!on).putBoolean("pendingLibrary_"+source,on).commit();applyHidden();}if(renderedPhoto!=null&&source.equals(renderedPhoto.optString("sourceId"))&&!on){renderGate.next();clearPhoto();currentId="";}requestManualSync();toast(on?"Library enabled.":"Library disabled on this frame.");});
+            libraryOverrideChoice(list,source,"Photo Order","order",new String[]{"Default","Shuffle","Chronological"},new String[]{"default","shuffle","chronological"});
+            libraryOverrideChoice(list,source,"Image Alignment","alignment",new String[]{"Default","Top","Bottom"},new String[]{"default","top","bottom"});
+            libraryOverrideChoice(list,source,"Photo Fit","fit",new String[]{"Default","Fit","Fill"},new String[]{"default","contain","cover"});
         }
     }
+    private void libraryOverrideChoice(LinearLayout parent,String source,String title,String key,String[] labels,String[] values){JSONObject all=playbackSettings().optJSONObject("libraryOverrides"),override=all==null?null:all.optJSONObject(source);String selected=override==null?"default":override.optString(key,"default");int at=0;for(int i=0;i<values.length;i++)if(values[i].equals(selected))at=i;int[] indexes=new int[values.length];for(int i=0;i<indexes.length;i++)indexes[i]=i;choice(parent,title,labels,at,indexes,value->{try{JSONObject next=playbackSettings().optJSONObject("libraryOverrides");next=next==null?new JSONObject():new JSONObject(next.toString());JSONObject entry=next.optJSONObject(source);entry=entry==null?new JSONObject():new JSONObject(entry.toString());entry.put(key,values[value]);next.put(source,entry);saveSharedSetting("libraryOverrides",next.toString());requestManualSync();}catch(Exception ignored){toast("Could not save library override.");}});}
     private boolean hiddenScope(String frame,String collection,int session){return !destroyed&&store.active()&&session==generation.get()&&config!=null&&frame.equals(config.frameId)&&collection.equals(store.collectionId())&&hidden!=null&&hidden.matches(frame,collection);}
     private void confirmHide(){
         if(renderedPhoto==null||hidden==null||config==null||setupOpen||sleeping||hideDialogOpen)return;
@@ -470,7 +477,7 @@ public final class MainActivity extends Activity {
         int session=generation.get();long requestStarted=SystemClock.elapsedRealtime();
         PhotoStore.Progress initial=store.progress();SyncProgress.Scope progressScope=progressScope(initial);long pass=syncProgress.begin(progressScope,progressCounts(initial));
         try {
-            FrameClient client=new FrameClient(active);flushLibraryChoices(client);HiddenSync.flush(hidden,client,active.frameId,store.collectionId(),()->!destroyed&&store.active()&&session==generation.get());syncProgress.phase(pass,SyncProgress.Action.MANIFEST);JSONObject incoming=client.json("/api/frame/manifest?protocol=3&online="+Uri.encode(store.onlineIds()),null,true);
+            FrameClient client=new FrameClient(active);flushLibraryChoices(client);HiddenSync.flush(hidden,client,active.frameId,store.collectionId(),()->!destroyed&&store.active()&&session==generation.get());syncProgress.phase(pass,SyncProgress.Action.MANIFEST);JSONObject incoming=client.json("/api/frame/manifest?protocol=3&online="+Uri.encode(store.onlineIds())+"&secondary="+Uri.encode(store.secondaryIds()),null,true);
             String incomingIdentity=incoming.getString("frameId");
             if(!active.frameId.isEmpty()&&!active.frameId.equals(incomingIdentity))throw new IOException("The server returned a different frame identity.");
             final boolean collectionChanged=!store.collectionId().equals(incoming.optString("collectionId","legacy"));
@@ -499,7 +506,7 @@ public final class MainActivity extends Activity {
                 if(!renderedId.isEmpty()&&(!renderedCollection.equals(store.collectionId())||!store.contains(renderedId))){renderGate.next();clearPhoto();currentId="";details.setText("");}
                 if(collectionChanged){renderGate.next();clearPhoto();currentId="";previousPhotos.clear();forwardPhotos.clear();details.setText("");}
                 freshManifest=true;hasManualUpdateCheck=false;updateCheckStatus="";applyDisplaySettings();title.setText(incoming.optString("name","Family Frame"));
-                picture.fill("cover".equals(effectiveString("fit","cover")));picture.alignment(effectiveString("photoAlignment","bottom"));
+                applyPhotoPlacement(renderedPhoto);
                 if(!currentId.isEmpty()&&!store.contains(currentId)){renderGate.next();clearPhoto();currentId="";details.setText("");}
                 if(currentId.isEmpty())showPhoto(1);
                 else if(renderedPhoto!=null)updateDetails(renderedPhoto);
@@ -555,7 +562,7 @@ public final class MainActivity extends Activity {
                 JSONObject device=new JSONObject();device.put("manufacturer",Build.MANUFACTURER);device.put("model",Build.MODEL);device.put("chipset",HardwareInfo.chipset());device.put("board",HardwareInfo.board());device.put("androidVersion",Build.VERSION.RELEASE);device.put("firmware",Build.DISPLAY);device.put("architecture",Build.SUPPORTED_ABIS.length==0?"unknown":Build.SUPPORTED_ABIS[0]);device.put("apiLevel",Build.VERSION.SDK_INT);device.put("screenWidth",display.widthPixels);device.put("screenHeight",display.heightPixels);device.put("densityDpi",display.densityDpi);device.put("memoryTotalBytes",memory.totalMem);state.put("device",device);
             }
             state.put("lastSyncAt",lastSync.isEmpty()?JSONObject.NULL:lastSync);state.put("currentPhotoId",currentId.isEmpty()?JSONObject.NULL:currentId);
-            PhotoStore.Snapshot disk=store.snapshot(syncing.get());boolean coherent=DisplayText.coherentStorage(disk.total,disk.available,disk.photos,disk.staging);state.put("storageTotalBytes",coherent?disk.total:JSONObject.NULL);state.put("storageAvailableBytes",coherent?disk.available:JSONObject.NULL);state.put("photoBytes",coherent?disk.photos:JSONObject.NULL);state.put("photoStagingBytes",coherent?disk.staging:JSONObject.NULL);state.put("cacheBudgetBytes",disk.budget);state.put("cacheState",coherent?disk.state:"unknown");
+            PhotoStore.Snapshot disk=store.snapshot(syncing.get());boolean coherent=DisplayText.coherentStorage(disk.total,disk.available,disk.photos,disk.staging,disk.secondaryBytes);state.put("storageTotalBytes",coherent?disk.total:JSONObject.NULL);state.put("storageAvailableBytes",coherent?disk.available:JSONObject.NULL);state.put("photoBytes",coherent?disk.photos:JSONObject.NULL);state.put("photoStagingBytes",coherent?disk.staging:JSONObject.NULL);state.put("secondaryCacheBytes",coherent?disk.secondaryBytes:JSONObject.NULL);state.put("secondaryCachePhotos",disk.secondaryPhotos);state.put("secondaryCacheAvailableBytes",coherent?disk.secondaryAvailable:JSONObject.NULL);state.put("secondaryCacheState",disk.secondaryState);state.put("cacheBudgetBytes",disk.budget);state.put("cacheState",coherent?disk.state:"unknown");
             if(dimming!=null)state.put("dimming",dimming.telemetry());state.put("weatherError",sharedSettings.snapshot().optBoolean("showWeather")&&!weatherStatus.isEmpty()&&weatherStatus.startsWith("Weather unavailable")?weatherStatus:JSONObject.NULL);state.put("isSleeping",sleeping);state.put("freeBytes",getFilesDir().getUsableSpace());String issue=syncError.isEmpty()&&vpnRecovery!=null?vpnRecovery.status():syncError;if(issue.isEmpty()&&backlight!=null)issue=backlight.status();state.put("error",issue.isEmpty()?JSONObject.NULL:issue);
             new FrameClient(active).json("/api/frame/heartbeat",state,true);serverContact(session);
         } catch(Exception ignored) {serverFailure(session,requestStarted);}
@@ -661,7 +668,7 @@ public final class MainActivity extends Activity {
         LinearLayout photos=card(body,"Photo playback");
         int[] values=DisplayText.durationChoices(effectiveInt("intervalSeconds",15,5,3600));String[] durationLabels=new String[values.length];for(int i=0;i<values.length;i++)durationLabels[i]=DisplayText.duration(values[i]);
         choice(photos,"Photo display time",durationLabels,effectiveInt("intervalSeconds",15,5,3600),values,value->{saveSharedSetting("intervalSeconds",Integer.toString(value));resetDeadline();});
-        choice(photos,"Photo sizing",new String[]{"Fill screen (protect faces)","Fit whole photo"},"cover".equals(effectiveString("fit","cover"))?1:0,new int[]{1,0},value->{saveSharedSetting("fit",value==1?"cover":"contain");picture.fill(value==1);});
+        choice(photos,"Photo sizing",new String[]{"Fill screen (protect faces)","Fit whole photo"},"cover".equals(effectiveString("fit","cover"))?1:0,new int[]{1,0},value->{saveSharedSetting("fit",value==1?"cover":"contain");applyPhotoPlacement(renderedPhoto);});
         choice(photos,"Image alignment",new String[]{"Bottom","Top"},"top".equals(effectiveString("photoAlignment","bottom"))?1:0,new int[]{0,1},value->saveSharedSetting("photoAlignment",value==1?"top":"bottom"));
         String order=settings().optString("order","shuffle");
         choice(photos,"Photo order",new String[]{"Shuffle","Chronological","Photos On This Day (Mixed)","Today"},"today".equals(order)?3:"on-this-day".equals(order)?2:"chronological".equals(order)?1:0,new int[]{0,1,2,3},value->changePhotoOrder(value==3?"today":value==2?"on-this-day":value==1?"chronological":"shuffle"));
@@ -712,22 +719,22 @@ public final class MainActivity extends Activity {
         LinearLayout disk=card(body,"Storage at a glance");TextView capacity=label("Reading storage…",28,PAPER);marginAdd(disk,capacity,12);
         StorageChart chart=new StorageChart(this);LinearLayout.LayoutParams chartParams=new LinearLayout.LayoutParams(-1,dp(30));chartParams.topMargin=dp(18);disk.addView(chart,chartParams);
         TextView legend=label("",18,MUTED);marginAdd(disk,legend,14);TextView count=label("",17,MUTED);marginAdd(disk,count,12);
-        LinearLayout budgetCard=card(body,"Space for your photos");TextView explanation=label("The limit includes 12 MB reserved to verify replacement photos. Downloads also keep at least 1 GB of device storage free.",17,MUTED);marginAdd(budgetCard,explanation,8);
+        LinearLayout budgetCard=card(body,"Space for your photos");TextView explanation=label("Primary cache limit includes replacement working space. Secondary cache uses spare space automatically; both preserve at least 1 GiB free.",17,MUTED);marginAdd(budgetCard,explanation,8);
         LinearLayout line=row();line.addView(label("Photo cache limit",18,PAPER),new LinearLayout.LayoutParams(0,dp(56),1));Spinner limit=new Spinner(this);
         TreeSet<Long> values=new TreeSet<>(Arrays.asList(64L,128L,256L,512L,1024L,2048L,4096L,8192L,16384L));List<Long> bytes=new ArrayList<>();for(long mib:values)bytes.add(mib*1024*1024);long selected=effectiveCacheBudget();if(!bytes.contains(selected)){bytes.add(selected);Collections.sort(bytes);}String[] names=new String[bytes.size()];int selectedAt=0;for(int i=0;i<bytes.size();i++){names[i]=DisplayText.exactBudget(bytes.get(i));if(bytes.get(i)==selected)selectedAt=i;}
         limit.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,names));limit.setSelection(selectedAt);line.addView(limit,new LinearLayout.LayoutParams(dp(300),dp(56)));marginAdd(budgetCard,line,12);
         limit.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){long previous=selected;public void onNothingSelected(AdapterView<?> p){}public void onItemSelected(AdapterView<?> p,View v,int position,long id){long value=bytes.get(position);if(value==previous)return;previous=value;saveSharedSetting("cacheBudgetBytes",Long.toString(value));workers.execute(()->{store.setBudget(value);ui.post(()->{if(!destroyed&&settingsPage==page)showSection("storage",false);});});requestSync(0);}});
         TextView usage=label("",17,MUTED);marginAdd(budgetCard,usage,10);
         Button clear=button("Clear saved photo cache",()->confirmClearCache());clear.setEnabled(!clearingCache.get());marginAdd(budgetCard,clear,18);
-        marginAdd(body,label("Clearing removes downloaded photos from this frame only. Your login, settings and shared albums are kept; photos download again when the controller is reachable.",16,MUTED),18);
+        marginAdd(body,label("Clearing removes both primary and secondary caches from this frame only. Your login, settings and shared albums are kept; photos download again when the controller is reachable.",16,MUTED),18);
         workers.execute(()->{PhotoStore.Snapshot stats=store.snapshot(syncing.get());int ready=store.available().size(),assigned=store.all().size();ui.post(()->{if(!destroyed&&settingsPage==page){
-            long photos=stats.photos+stats.staging;chart.values(stats.total,stats.available,stats.photos,stats.staging);capacity.setText(DisplayText.bytes(stats.total)+" total internal data storage");
-            if(DisplayText.coherentStorage(stats.total,stats.available,stats.photos,stats.staging))legend.setText("Photos "+DisplayText.bytes(photos)+"   ·   Other "+DisplayText.bytes(stats.total-stats.available-photos)+"   ·   Free "+DisplayText.bytes(stats.available));else{capacity.setText("Storage details unavailable");legend.setText("A consistent storage sample is not available yet.");}
-            count.setText(ready+" photos ready · "+assigned+" eligible · "+stats.state.replace('-',' '));usage.setText((DisplayText.coherentStorage(stats.total,stats.available,stats.photos,stats.staging)?DisplayText.bytes(photos)+" used of ":"Cache use unavailable · ")+DisplayText.exactBudget(stats.budget)+" applied limit"+(stats.requested!=stats.budget?" · requested "+DisplayText.exactBudget(stats.requested):""));
+            long photos=stats.photos+stats.staging;chart.values(stats.total,stats.available,stats.photos,stats.staging,stats.secondaryBytes);capacity.setText(DisplayText.bytes(stats.total)+" total internal data storage");
+            if(DisplayText.coherentStorage(stats.total,stats.available,stats.photos,stats.staging,stats.secondaryBytes))legend.setText("Photos "+DisplayText.bytes(photos)+"   ·   Secondary "+DisplayText.bytes(stats.secondaryBytes)+"   ·   Other "+DisplayText.bytes(stats.total-stats.available-photos-stats.secondaryBytes)+"   ·   Free "+DisplayText.bytes(stats.available));else{capacity.setText("Storage details unavailable");legend.setText("A consistent storage sample is not available yet.");}
+            count.setText(ready+" photos ready · "+assigned+" eligible · "+stats.state.replace('-',' ')+"\nSecondary: "+stats.secondaryPhotos+" photos · "+("full".equals(stats.secondaryState)?"Full — uncached photos stream using more bandwidth":"Growing into spare space"));usage.setText((DisplayText.coherentStorage(stats.total,stats.available,stats.photos,stats.staging,stats.secondaryBytes)?DisplayText.bytes(photos)+" used of ":"Cache use unavailable · ")+DisplayText.exactBudget(stats.budget)+" applied limit"+(stats.requested!=stats.budget?" · requested "+DisplayText.exactBudget(stats.requested):""));
         }});});
     }
     private void confirmClearCache(){
-        new AlertDialog.Builder(this).setTitle("Clear this frame's saved photos?").setMessage("Downloaded photos will be removed from this frame. Your saved connection, settings and shared albums stay unchanged. The screen may be empty until photos download again.")
+        new AlertDialog.Builder(this).setTitle("Clear this frame's saved photos?").setMessage("Both the primary and secondary photo caches will be cleared. Your saved connection, settings and shared albums stay unchanged. The screen may be empty until photos download again.")
             .setNegativeButton("Cancel",null).setPositiveButton("Clear cache",(d,w)->{
                 if(!clearingCache.compareAndSet(false,true))return;
                 workers.execute(()->{int clearedSession=-1;try{synchronized(sessionLock){clearedSession=generation.incrementAndGet();syncProgress.invalidate();store.clearPhotos();lastSync="";preferences.edit().remove("lastSyncAt").apply();syncError="";}}catch(Exception ignored){clearedSession=-1;}
@@ -842,7 +849,7 @@ public final class MainActivity extends Activity {
             }).show();
     }
 
-    private void saveSharedSetting(String key,String value){sharedSettings.save(key,value);updateDisplayBrightness();if("photoAlignment".equals(key))picture.alignment(value);if(!destroyed)workers.schedule(()->sharedSettings.sync(),650,TimeUnit.MILLISECONDS);}
+    private void saveSharedSetting(String key,String value){sharedSettings.save(key,value);updateDisplayBrightness();if("photoAlignment".equals(key)||"fit".equals(key)||"libraryOverrides".equals(key))applyPhotoPlacement(renderedPhoto);if(!destroyed)workers.schedule(()->sharedSettings.sync(),650,TimeUnit.MILLISECONDS);}
     private void addSlider(LinearLayout body,String title,String key,int fallback) {
         TextView heading=label(title+" · "+effectiveInt(key,fallback,0,100)+"%",17,PAPER);marginAdd(body,heading,16);
         SeekBar slider=new SeekBar(this);slider.setMax(100);slider.setProgress(effectiveInt(key,fallback,0,100));body.addView(slider,new LinearLayout.LayoutParams(-1,dp(48)));

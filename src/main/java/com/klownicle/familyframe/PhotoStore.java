@@ -14,6 +14,7 @@ final class PhotoStore {
     private static final Object OWNERS=new Object();
     private static PhotoStore activeOwner;
     final File directory;
+    private final SecondaryCache secondary;
     private final File manifestFile,epochFile;
     private final CacheLeases leases;
     private final Set<String> staging=new HashSet<>();
@@ -37,6 +38,7 @@ final class PhotoStore {
     PhotoStore(Context context){synchronized(OWNERS){
         if(activeOwner!=null)activeOwner.retire();
         directory=new File(context.getFilesDir(),"photos");directory.mkdirs();manifestFile=new File(context.getFilesDir(),"manifest.json");epochFile=new File(context.getFilesDir(),"cache-generation");
+        secondary=new SecondaryCache(context.getFilesDir());
         String epoch="";
         try{epoch=FrameConfig.read(new AtomicFile(epochFile).openRead(),256).trim();if(epoch.isEmpty()||!CacheLeases.valid(epoch))throw new IOException();}
         catch(FileNotFoundException absent){}
@@ -78,6 +80,7 @@ final class PhotoStore {
         }
         JSONObject sanitized=new JSONObject(incoming.toString());JSONArray mainSaved=new JSONArray(),daySaved=new JSONArray();for(JSONObject photo:validated){if(photo.optBoolean("_dayBuffer",false))daySaved.put(photo);else mainSaved.put(photo);}sanitized.put("photos",mainSaved);sanitized.put("onThisDay",new JSONObject().put("photos",daySaved));if(persist)FrameConfig.writeAtomic(manifestFile,sanitized.toString());
         String previousScope=onlineScope();manifest=sanitized;photos=Collections.unmodifiableList(validated);
+        secondary.bind(collection,leases.generation());secondary.checked(incoming.optJSONObject("playback"));
         if(!previousScope.equals(onlineScope()))onlinePhotos.clear();
         else if(incoming.optJSONObject("playback")!=null){JSONObject playback=incoming.getJSONObject("playback");JSONArray retained=playback.optJSONArray("retained"),checked=playback.optJSONArray("checkedIds");Set<String> permitted=new HashSet<>();if(retained!=null)for(int i=0;i<retained.length();i++){JSONObject p=retained.optJSONObject(i);if(p!=null){JSONObject old=onlinePhotos.get(p.optString("id"));if(old!=null&&revision(old).equals(revision(p)))permitted.add(p.optString("id"));}}if(checked!=null)for(int i=0;i<checked.length();i++){String id=checked.optString(i);if(!permitted.contains(id))onlinePhotos.remove(id);}}
         cleanupObsolete();
@@ -99,6 +102,8 @@ final class PhotoStore {
     synchronized List<JSONObject> knownPhotos(){List<JSONObject> result=new ArrayList<>(photos);result.addAll(onlinePhotos.values());return result;}
     synchronized String onlineScope(){JSONObject p=manifest.optJSONObject("playback");return p==null?"":p.optString("scope","");}
     synchronized String onlineIds(){return androidJoin(onlinePhotos.keySet());}
+    synchronized String secondaryIds(){return secondary.ids();}
+    synchronized boolean hasSecondary(JSONObject photo){return owns(photo)&&secondary.has(photo);}
     private static String androidJoin(Collection<String> ids){StringBuilder value=new StringBuilder();for(String id:ids){if(value.length()>0)value.append(',');value.append(id);}return value.toString();}
     /** Only metadata from the authenticated full-library playback endpoint may enter this
      * two-file window. Exact collection/revision paths allow reuse of a normal cached copy. */
@@ -166,7 +171,7 @@ final class PhotoStore {
         Arrays.sort(files,(a,b)->Long.compare(a.lastModified(),b.lastModified()));for(File file:files)if(!leases.pinned(file.getName())&&!CacheLiveFiles.pinned(file)){if(!victims.contains(file.getName()))victims.add(file.getName());return victims;}
         return null;
     }
-    synchronized void setHidden(Set<String> hidden,Map<String,String> previews){if(!leases.active())return;hiddenIds=new HashSet<>(hidden);thumbnailVersions=new HashMap<>(previews);hiddenReady=true;maintain();}
+    synchronized void setHidden(Set<String> hidden,Map<String,String> previews){if(!leases.active())return;hiddenIds=new HashSet<>(hidden);secondary.hide(hiddenIds);thumbnailVersions=new HashMap<>(previews);hiddenReady=true;maintain();}
     private void cleanupObsolete(){
         if(!leases.active())return;
         Set<String> allowed=new HashSet<>();for(JSONObject photo:photos){if(hiddenIds.contains(photo.optString("id")))continue;File target=fileFor(photo);allowed.add(target.getName());JSONObject old=photo.optJSONObject("_cacheFallback");if(!target.isFile()&&old!=null)allowed.add(fileFor(old).getName());}
@@ -184,6 +189,7 @@ final class PhotoStore {
         cleanupObsolete();
         List<File> thumbnails=thumbnailFiles();for(int i=MAX_THUMBS;i<thumbnails.size();i++){File file=thumbnails.get(i);if(!leases.pinned(file.getName())&&!CacheLiveFiles.pinned(file))file.delete();}
         long retained=promotedBytes(),parts=stagingBytes();
+        secondary.trim(requestedBudget,retained+parts);
         for(String key:CachePolicy.trim(entries(),retained,requestedBudget,directory.getUsableSpace())){File file=new File(directory,key);long bytes=file.length();if(file.delete())retained=Math.max(0,retained-bytes);}
         // A reduction waits for any short-lived decode leases before becoming the applied budget.
         if(retained<=CachePolicy.retained(requestedBudget)&&retained+parts<=requestedBudget)budget=requestedBudget;
@@ -258,8 +264,10 @@ final class PhotoStore {
             if(replacement(photo,entries(),usage.retained,observedSizes.getOrDefault(target.getName(),1L))==null){state="budget-limited";return true;}
             partial=new File(directory,target.getName()+"."+UUID.randomUUID()+".part");if(!CacheLiveFiles.stage(directory,partial)){state="syncing";return false;}staging.add(partial.getName());
         }
+        boolean secondaryHit=false;
         try{
-            client.download(photo.getString("imageUrl"),partial,MAX_PHOTO_BYTES,true);
+            secondaryHit=secondary.restore(photo,partial);
+            if(!secondaryHit)client.download(photo.getString("imageUrl"),partial,MAX_PHOTO_BYTES,true);
             BitmapFactory.Options options=new BitmapFactory.Options();options.inJustDecodeBounds=true;BitmapFactory.decodeFile(partial.getPath(),options);
             if(options.outWidth<=0||options.outHeight<=0||(long)options.outWidth*options.outHeight>100000000L)throw new IOException("A photo could not be decoded safely.");
             int sample=1;while(options.outWidth/sample>2560||options.outHeight/sample>1600)sample*=2;options.inJustDecodeBounds=false;options.inSampleSize=sample;options.inPreferredConfig=Bitmap.Config.RGB_565;
@@ -271,25 +279,28 @@ final class PhotoStore {
                 StorageGate.require(directory,0);
                 // Promotion must succeed before any replacement victim is removed. A crash here retains both verified photos within the total budget.
                 if(!partial.renameTo(target))throw new IOException("The photo could not be saved.");
-                for(String key:victims)new File(directory,key).delete();retryAfter.remove(target.getName());return true;
+                for(String key:victims)new File(directory,key).delete();retryAfter.remove(target.getName());
+                if(photo.has("_onlineScope")&&current(photo.optString("id"))==null)secondary.retain(photo,target,requestedBudget,promotedBytes()+stagingBytes());return true;
             }
         }catch(StorageGate.Full full){synchronized(this){state="storage-limited";}return false;}
+        catch(Exception failure){if(secondaryHit)secondary.discard(photo);throw failure;}
         finally{synchronized(this){staging.remove(partial.getName());CacheLiveFiles.releaseStage(directory,partial);if(partial.exists())partial.delete();maintain();}}
     }
     synchronized void clearPhotos()throws IOException{
         if(!leases.active())throw new IOException("The photo cache owner has stopped.");
+        secondary.clear();
         String next=UUID.randomUUID().toString();FrameConfig.writeAtomic(epochFile,next);leases.rotate(next);onlinePhotos.clear();retryAfter.clear();observedSizes.clear();
         List<JSONObject> rebound=new ArrayList<>();try{for(JSONObject photo:photos){JSONObject copy=new JSONObject(photo.toString());copy.put("_cacheGeneration",next);copy.remove("_cacheFallback");rebound.add(copy);}}catch(JSONException failure){throw new IOException("The photo cache could not be reset.");}
-        photos=Collections.unmodifiableList(rebound);cleanupObsolete();state="syncing";
+        photos=Collections.unmodifiableList(rebound);secondary.bind(collectionId(),next);cleanupObsolete();state="syncing";
     }
     synchronized void clear()throws IOException{
         clearPhotos();photos=Collections.emptyList();thumbnailVersions=Collections.emptyMap();hiddenIds=Collections.emptySet();manifest=new JSONObject();new AtomicFile(manifestFile).delete();
         if(manifestFile.exists()||new File(manifestFile.getPath()+".bak").exists())throw new IOException("The previous frame's photo manifest could not be cleared.");cleanupObsolete();
     }
     static final class Snapshot {
-        final long total,available,photos,staging,budget,requested;final String state;
-        Snapshot(long total,long available,long photos,long staging,long budget,long requested,String state){this.total=total;this.available=available;this.photos=photos;this.staging=staging;this.budget=budget;this.requested=requested;this.state=state;}
+        final long total,available,photos,staging,budget,requested,secondaryBytes,secondaryAvailable;final int secondaryPhotos;final String state,secondaryState;
+        Snapshot(long total,long available,long photos,long staging,long budget,long requested,String state,long secondaryBytes,long secondaryAvailable,int secondaryPhotos,String secondaryState){this.total=total;this.available=available;this.photos=photos;this.staging=staging;this.budget=budget;this.requested=requested;this.state=state;this.secondaryBytes=secondaryBytes;this.secondaryAvailable=secondaryAvailable;this.secondaryPhotos=secondaryPhotos;this.secondaryState=secondaryState;}
     }
     synchronized Snapshot snapshot(boolean syncing){long photo=promotedBytes(),part=stagingBytes(),free=directory.getUsableSpace(),total=directory.getTotalSpace();String report=state;
-        if("ready".equals(report)&&syncing)report="syncing";return new Snapshot(total,free,photo,part,budget,requestedBudget,report);}
+        if("ready".equals(report)&&syncing)report="syncing";return new Snapshot(total,free,photo,part,budget,requestedBudget,report,secondary.bytes(),secondary.available(requestedBudget,photo+part),secondary.count(),secondary.state(requestedBudget,photo+part));}
 }
