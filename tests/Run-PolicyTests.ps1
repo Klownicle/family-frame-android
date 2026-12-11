@@ -11,6 +11,9 @@ $classes = Join-Path $app 'build\policy-tests'
 $android = Join-Path $SdkRoot "platforms\$CompilePlatform\android.jar"
 [void](New-Item -ItemType Directory -Path $classes -Force)
 $sources = @(
+    (Join-Path $app 'src\main\java\com\klownicle\familyframe\PhotoRejected.java'),
+    (Join-Path $app 'src\main\java\com\klownicle\familyframe\PhotoFailurePolicy.java'),
+    (Join-Path $app 'tests\PhotoFailurePolicyTest.java'),
     (Join-Path $app 'src\main\java\com\klownicle\familyframe\DimmingPolicy.java'),
     (Join-Path $app 'src\main\java\com\klownicle\familyframe\DisplaySettings.java'),
     (Join-Path $app 'src\main\java\com\klownicle\familyframe\LibraryTogglePolicy.java'),
@@ -136,3 +139,6 @@ if($LASTEXITCODE -ne 0){throw 'Sleep policy tests failed.'}
 
 & (Join-Path $JavaBin 'java.exe') -cp "$classes;$android" com.klownicle.familyframe.DimmingPolicyTest
 if($LASTEXITCODE -ne 0){throw 'Dimming policy tests failed.'}
+
+& (Join-Path $JavaBin 'java.exe') -cp "$classes;$android" com.klownicle.familyframe.PhotoFailurePolicyTest
+if($LASTEXITCODE -ne 0){throw 'Photo failure skip/replacement policy failed.'}
