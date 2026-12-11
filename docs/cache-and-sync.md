@@ -72,6 +72,6 @@ device only when it reconnects; there is no immediate remote erasure of an offli
 
 
 
-## Automatic secondary cache0.12.0
+## Automatic secondary cache0.13.0
 
-Verified online previews outside the primary selection are retained automatically and reused after primary lookup, before downloading again. This does not alter online shuffle or expand the primary offline catalog. Spare capacity respects a 1 GiB free-space floor plus bounded working space. At capacity existing copies remain and uncached photos continue streaming; there is no normal FIFO/LRU rotation. Both tiers clear through Clear cache. See [revision/revocation cleanup, storage accounting and limits](secondary-cache-and-libraries.md).
+Verified online previews persist bounded source/date/caption/face metadata. Both tiers participate offline, with secondary files decoded directly under leases. Primary selection stays stable. The gallery is primary-only and Clear cache clears both tiers. Full storage retains existing copies while uncached online selections stream. Older metadata-free copies upgrade through bounded live revalidation. See [migration, settings and cleanup](secondary-cache-and-libraries.md).

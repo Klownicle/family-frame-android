@@ -124,6 +124,6 @@ During scheduled sleep, each subsequent touch or ongoing swipe restarts the Touc
 
 
 
-## Per-library slideshow settings0.12.0
+## Compact library controls and offline playback0.13.0
 
-Slideshow configuration → Libraries keeps the enabled-library switches and adds Photo Order (Default/Shuffle/Chronological), Image Alignment (Default/Top/Bottom) and Photo Fit (Default/Fit/Fill) per library. At least one attached library remains enabled. Default follows later main-setting edits. Storage adds a blue automatic secondary-cache segment, count and full status. Clear cache clears both tiers. See [selection, inheritance and capacity behavior](secondary-cache-and-libraries.md).
+Slideshow configuration → Libraries uses one compact row per library: switch, Photo Order, Image Alignment and Photo Fit. Default inherits the main setting. Offline playback applies saved/local dates, order, rotation, library choices, Fit/alignment, duration, transitions and sleep across both cache tiers. Cached Library shows only the primary offline selection; secondary and temporary playback/day-buffer files are excluded. See [complete behavior](secondary-cache-and-libraries.md).
