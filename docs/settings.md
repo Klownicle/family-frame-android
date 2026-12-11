@@ -122,8 +122,6 @@ During scheduled sleep, each subsequent touch or ongoing swipe restarts the Touc
 
 
 
+## Compact library controls and offline playback0.14.0
 
-
-## Compact library controls and offline playback0.13.0
-
-Slideshow configuration → Libraries uses one compact row per library: switch, Photo Order, Image Alignment and Photo Fit. Default inherits the main setting. Offline playback applies saved/local dates, order, rotation, library choices, Fit/alignment, duration, transitions and sleep across both cache tiers. Cached Library shows only the primary offline selection; secondary and temporary playback/day-buffer files are excluded. See [complete behavior](secondary-cache-and-libraries.md).
+Slideshow configuration → Libraries uses one compact row per library: switch, Image Alignment and Photo Fit. Default inherits the main setting. Offline playback applies saved/local dates, order, rotation, library choices, Fit/alignment, duration, transitions and sleep across both cache tiers. Cached Library shows only the primary offline selection; secondary and temporary playback/day-buffer files are excluded. See [complete behavior](secondary-cache-and-libraries.md).
