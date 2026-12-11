@@ -2,7 +2,7 @@
   "version": "0.14.0",
   "versionCode": 44,
   "package": "com.klownicle.familyframe",
-  "sourceMonorepoCommit": "0d0cfaca57a11d6b18e6a0c2e62088e6b3710513",
+  "sourceMonorepoCommit": "b708c44458a2abcd814c70c3300492c55d0495d2",
   "artifact": "Family-Frame-0.14.0.apk",
   "sha256": "875485c1f929be08b231b4eba671ec09994824775f9e50d0c09f3789b695eea1",
   "bytes": 250483,
