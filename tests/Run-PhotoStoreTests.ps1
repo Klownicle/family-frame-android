@@ -14,6 +14,7 @@ foreach($name in @('PhotoStore','SecondaryCache','PhotoIdentity','CachePolicy','
 $sources+=Join-Path $PSScriptRoot 'OnlinePlaybackTest.java'
 $sources+=Join-Path $PSScriptRoot 'SecondaryCacheTest.java'
 $sources+=Join-Path $PSScriptRoot 'LibraryPlaybackTest.java'
+$sources+=Join-Path $PSScriptRoot 'OfflineCacheTest.java'
 $sources+=Join-Path $PSScriptRoot 'TodayPlaybackTest.java'
 $sources+=Join-Path $PSScriptRoot 'LibraryRotationTest.java'
 $sources+=Join-Path $PSScriptRoot 'PhotoStoreRevisionTest.java'
@@ -49,3 +50,5 @@ if($LASTEXITCODE -ne 0){throw 'Secondary cache lifecycle tests failed.'}
 
 & (Join-Path $JavaBin 'java.exe') -cp "$classes;$JsonJar" com.klownicle.familyframe.LibraryPlaybackTest
 if($LASTEXITCODE -ne 0){throw 'Library override lifecycle tests failed.'}
+& (Join-Path $JavaBin 'java.exe') -cp "$classes;$JsonJar" com.klownicle.familyframe.OfflineCacheTest
+if($LASTEXITCODE -ne 0){throw 'Offline two-tier cache tests failed.'}
