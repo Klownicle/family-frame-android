@@ -115,3 +115,7 @@ Slideshow configuration includes Alternate Libraries: Off (mix), Daily, Weekly a
 ## Scheduled dimming and slideshow controls
 
 Display & sound offers simulated dimming, Off by default, with 1–6 hour lead time, manual-override return/cancellation and restoration of normal brightness for wake. Slideshow configuration offers Top/Bottom alignment and a Libraries submenu; at least one library must remain enabled. Vertical drags inspect cropped photos. See [all defaults, startup/wake behavior and limits](display-controls.md).
+
+## Touch-wake idle timer0.11.1
+
+During scheduled sleep, each subsequent touch or ongoing swipe restarts the Touch-wake duration from the latest interaction. The original wake gesture remains consumed. Playback and background network work do not extend it. After the configured time without touch activity, supported backlight sleep resumes. See [sleep and touch wake](backlight-sleep.md).

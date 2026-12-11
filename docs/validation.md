@@ -48,3 +48,7 @@ Native policy suites passed, including28 sleep/capability checks and9 render-fen
 ## Display controls0.11.0
 
 152 new native dimming/startup/baseline/manual-override/library assertions, 18 pinch/pan assertions, existing native cache/policy suites, 25 controller display checks, 31 isolated HTTP integration groups and 59 admin tests passed. Production builds and browser settings synchronization checks passed. The original APK signer is retained. Final physical UI/gesture/evening-to-morning acceptance follows owner approval/install; no APK was approved or installed. See [behavior and validation](display-controls.md).
+
+## Touch-wake inactivity0.11.1
+
+All native policy suites and the signed APK build passed, including40 sleep/schedule/lease assertions (12 new inactivity cases) and152 dimming/library assertions. Virtual-clock tests cover repeated activity, exact renewed expiry, all configured wake durations and daylight/morning boundaries. The final on-device interaction test follows owner approval/install. The APK was not approved or silently installed.
