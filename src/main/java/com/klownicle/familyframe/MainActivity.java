@@ -66,7 +66,6 @@ public final class MainActivity extends Activity {
     private final AtomicBoolean onlineBusy=new AtomicBoolean();
     private long onlineRetryAt;
     private boolean onlineSelectionPending;
-    private final Map<String,String> lastByLibrary=new HashMap<>();
     private String playbackMode="offline";
     private HiddenStore hidden;
     private HiddenGalleryPage hiddenGallery;
@@ -300,7 +299,7 @@ public final class MainActivity extends Activity {
     }
     private void rememberSelection(JSONObject chosen,int direction){
         String id=chosen.optString("id");if(!currentId.isEmpty()&&!currentId.equals(id)){Deque<String> remember=direction<0?forwardPhotos:previousPhotos;remember.addLast(currentId);while(remember.size()>200)remember.removeFirst();}
-        lastByLibrary.put(chosen.optString("sourceId"),id);playbackMode=chosen.has("_onlineScope")?"online":"offline";renderPhoto(chosen);
+        playbackMode=chosen.has("_onlineScope")?"online":"offline";renderPhoto(chosen);
     }
     private void showPhoto(int direction) {
         if(sleeping)return;
@@ -326,7 +325,7 @@ public final class MainActivity extends Activity {
             emptyTitle.setText(hidden==null?"Hidden preferences need attention.":config==null?"A little closer to home.":LibraryRotation.enabled(playbackSettings())?"Waiting for this library's photos.":TodayPlayback.selected(settings())?"Waiting for today's photos.":"Your photos will appear here.");
             emptyNote.setText(LibraryRotation.enabled(playbackSettings())?LibraryRotation.label(playbackLibraries(),playbackSettings(),disabledSourcePreferences(),System.currentTimeMillis())+". Only this library plays during the current period.":config==null?"Set up your frame to start receiving photos.":TodayPlayback.selected(settings())?(hasNetworkRoute?"Photos taken today in your shared albums or Camera uploads will appear as they arrive.":"No saved photos taken today. Connect to receive new photos."):"Share an album or photos to this frame from your management page.");return;
         }
-        JSONObject activeSettings=playbackSettings();String previous=currentId;if(LibraryPlayback.hasOrders(activeSettings)){String source=LibraryPlayback.chooseSource(available,random,currentId);available.removeIf(photo->!source.equals(photo.optString("sourceId")));activeSettings=LibraryPlayback.settings(activeSettings,source);previous=lastByLibrary.getOrDefault(source,"");}
+        JSONObject activeSettings=playbackSettings();String previous=currentId;
         String order=activeSettings.optString("order","shuffle");if("today".equals(order)||"chronological".equals(order))Collections.sort(available,LibraryPlayback::compare);
         int at=-1;for(int i=0;i<available.size();i++)if(previous.equals(available.get(i).optString("id"))){at=i;break;}
         int target="on-this-day".equals(order)?DayPlayback.next(random,matchingToday(available),at,activeSettings.optInt("onThisDayWeightPercent",50)):PlaybackChoice.next(random,available.size(),at,!("chronological".equals(order)||"today".equals(order)),direction);
@@ -413,12 +412,11 @@ public final class MainActivity extends Activity {
     private void librariesPage(LinearLayout body){playbackPage(body);}
     private void librarySourcesPage(LinearLayout body){
         marginAdd(body,button("Back to Slideshow configuration",()->showSection("libraries",false)),0);ensureLibraryEnabled();
-        marginAdd(body,label("Choose which attached libraries appear on this frame. Offline changes apply here immediately and sync when connected.",17,MUTED),8);
+        marginAdd(body,label("Choose libraries, alignment and Photo Fit. The main Photo Order applies to every library. Offline edits apply immediately and sync when connected.",17,MUTED),8);
         JSONArray libraries=store.manifest().optJSONArray("libraries");if(libraries==null||libraries.length()==0){marginAdd(body,label("Library controls will appear after the next manager update and sync.",17,MUTED),16);return;}
         ScrollView scroll=new ScrollView(this);LinearLayout list=column();scroll.addView(list);body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        for(int i=0;i<libraries.length();i++){JSONObject item=libraries.optJSONObject(i);if(item==null)continue;String source=item.optString("sourceId");if(source.isEmpty())continue;Switch toggle=new Switch(this);toggle.setText(item.optString("name","Photo library"));FrameUi.switchStyle(toggle);toggle.setTextSize(16);toggle.setMaxLines(2);toggle.setChecked(!preferences.getBoolean("libraryDisabled_"+source,!item.optBoolean("enabled",true)));LinearLayout line=row();line.setPadding(dp(12),dp(8),dp(12),dp(8));line.setBackground(FrameUi.rounded(this,FrameUi.CARD,12));line.addView(toggle,new LinearLayout.LayoutParams(0,dp(76),1.3f));LinearLayout fields=row();line.addView(fields,new LinearLayout.LayoutParams(0,-2,3));marginAdd(list,line,12);
+        for(int i=0;i<libraries.length();i++){JSONObject item=libraries.optJSONObject(i);if(item==null)continue;String source=item.optString("sourceId");if(source.isEmpty())continue;Switch toggle=new Switch(this);toggle.setText(item.optString("name","Photo library"));FrameUi.switchStyle(toggle);toggle.setTextSize(16);toggle.setMaxLines(2);toggle.setChecked(!preferences.getBoolean("libraryDisabled_"+source,!item.optBoolean("enabled",true)));LinearLayout line=row();line.setPadding(dp(12),dp(8),dp(12),dp(8));line.setBackground(FrameUi.rounded(this,FrameUi.CARD,12));line.addView(toggle,new LinearLayout.LayoutParams(0,dp(76),1.3f));LinearLayout fields=row();line.addView(fields,new LinearLayout.LayoutParams(0,-2,2));marginAdd(list,line,12);
             final boolean[] restoring={false};toggle.setOnCheckedChangeListener((view,on)->{if(restoring[0])return;if(!on&&!LibraryTogglePolicy.mayDisable(attachedLibraryIds(),disabledSourcePreferences(),source)){restoring[0]=true;toggle.setChecked(true);restoring[0]=false;toast("At least one library must stay enabled.");return;}synchronized(sessionLock){preferences.edit().putBoolean("libraryDisabled_"+source,!on).putBoolean("pendingLibrary_"+source,on).commit();applyHidden();}if(renderedPhoto!=null&&source.equals(renderedPhoto.optString("sourceId"))&&!on){renderGate.next();clearPhoto();currentId="";}requestManualSync();toast(on?"Library enabled.":"Library disabled on this frame.");});
-            libraryOverrideChoice(fields,source,"Photo Order","order",new String[]{"Default","Shuffle","Chronological"},new String[]{"default","shuffle","chronological"});
             libraryOverrideChoice(fields,source,"Image Alignment","alignment",new String[]{"Default","Top","Bottom"},new String[]{"default","top","bottom"});
             libraryOverrideChoice(fields,source,"Photo Fit","fit",new String[]{"Default","Fit","Fill"},new String[]{"default","contain","cover"});
         }
