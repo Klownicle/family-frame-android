@@ -20,6 +20,17 @@ public class TodayPlaybackTest {
         check(!TodayPlayback.allows(photo("year","2025-12-07T17:00:00Z"),ny,now)&&!TodayPlayback.allows(photo("bad","invalid"),ny,now),"Prior year and malformed date excluded");
         check(TodayPlayback.compare(photo("a","2026-12-07T10:00:00+01:00"),photo("b","2026-12-07T09:30:00Z"))<0,"Chronology compares instants rather than offset strings");
         JSONObject saved=new JSONObject().put("settings",ny).put("playback",new JSONObject().put("dateKey","2026-12-07"));check(TodayPlayback.currentWindow(saved,now)&&!TodayPlayback.currentWindow(saved,Instant.parse("2026-12-08T05:00:00Z").toEpochMilli()),"Prior-day online metadata expires at local midnight");
+        JSONObject config=new JSONObject().put("order","latest").put("latestAlbum","a");
+        JSONObject active=new JSONObject().put("latestAlbum","a").put("latestId","x").put("latestPreviousId","y");
+        JSONObject staticFrame=new JSONObject().put("settings",config).put("playback",active);
+        check(LatestPlayback.target(staticFrame).equals("x") && LatestPlayback.allows(staticFrame,"x"),"Latest target");
+        check(LatestPlayback.allows(staticFrame,"y") && !LatestPlayback.allows(staticFrame,"z"),"Only approved prior photo can bridge downloads");
+        config.put("latestAlbum","b");
+        check(!LatestPlayback.allows(staticFrame,"x") && !LatestPlayback.allows(staticFrame,"y"),"Stale selection rejected");
+        active.put("latestAlbum","b").put("latestId",JSONObject.NULL);
+        check(LatestPlayback.target(staticFrame).isEmpty() && !LatestPlayback.allows(staticFrame,"y"),"Disabled or empty album waits");
+        config.put("order","shuffle");
+        check(LatestPlayback.allows(staticFrame,"z"),"Other orders unaffected");
         File dir=Files.createTempDirectory("family-today-").toFile();try{
             Context context=new Context(dir);PhotoStore store=new PhotoStore(context);String date=LocalDate.now(ZoneOffset.UTC).toString();String yesterday=LocalDate.now(ZoneOffset.UTC).minusDays(1).toString();
             JSONObject a=photo("a",date+"T01:00:00Z"),b=photo("b",date+"T02:00:00Z"),old=photo("old",yesterday+"T01:00:00Z");

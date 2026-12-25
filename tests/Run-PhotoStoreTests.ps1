@@ -10,7 +10,7 @@ $app=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $classes=Join-Path $app 'build\photo-store-tests'
 [void](New-Item -ItemType Directory -Path $classes -Force)
 $sources=@(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'host') -Filter '*.java' -Recurse -File | ForEach-Object FullName)
-foreach($name in @('CacheFailureRecovery','PhotoRejected','PhotoFailurePolicy','PhotoStore','SecondaryCache','PhotoIdentity','CachePolicy','CacheLeases','CacheLiveFiles','StorageGate','HiddenStore','HiddenSync','OnlinePlayback','LibraryPlayback','DayPlayback','TodayPlayback','LibraryRotation')){$sources+=Join-Path $app "src\main\java\com\klownicle\familyframe\$name.java"}
+foreach($name in @('CacheFailureRecovery','PhotoRejected','PhotoFailurePolicy','PhotoStore','SecondaryCache','PhotoIdentity','CachePolicy','CacheLeases','CacheLiveFiles','StorageGate','HiddenStore','HiddenSync','OnlinePlayback','LibraryPlayback','DayPlayback','TodayPlayback','LatestPlayback','LibraryRotation')){$sources+=Join-Path $app "src\main\java\com\klownicle\familyframe\$name.java"}
 $sources+=Join-Path $PSScriptRoot 'CacheFailureRecoveryTest.java'
 $sources+=Join-Path $PSScriptRoot 'OnlinePlaybackTest.java'
 $sources+=Join-Path $PSScriptRoot 'SecondaryCacheTest.java'
