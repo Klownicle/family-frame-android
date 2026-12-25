@@ -28,6 +28,11 @@ final class PhotoSurface extends FrameLayout {
     private boolean pinched,panned,verticalOnly;
     private float lastX,lastY,downX,downY;
     private int pendingSwipe;
+    private boolean staticMode;
+    void staticMode(boolean enabled) {
+        if (staticMode != enabled) cancelGesture();
+        staticMode = enabled;
+    }
     private static void trace(String state){if(android.util.Log.isLoggable("FamilyFrameGesture",android.util.Log.DEBUG))android.util.Log.d("FamilyFrameGesture",state);}
     boolean interacting(){return touchOwned||pendingSwipe!=0;}
     void gestures(Gestures value){cancelGesture();gestures=value;}
@@ -58,14 +63,14 @@ final class PhotoSurface extends FrameLayout {
             }
             lastX=event.getX();lastY=event.getY();
             for(int i=0;i<event.getHistorySize();i++)gesture.move(event.getHistoricalX(i),event.getHistoricalY(i),event.getPointerCount());gesture.move(event.getX(),event.getY(),event.getPointerCount());
-            if(!pinched&&!panned)front.setTranslationX(Math.max(-getWidth(),Math.min(getWidth(),gesture.offset(event.getX(),event.getY(),event.getPointerCount()))));
+            if(!staticMode&&!pinched&&!panned)front.setTranslationX(Math.max(-getWidth(),Math.min(getWidth(),gesture.offset(event.getX(),event.getY(),event.getPointerCount()))));
         }
         else if(action==MotionEvent.ACTION_UP){
             PhotoGesture.Action result=gesture.end(event.getX(),event.getY(),event.getPointerCount());touchOwned=false;
             trace("Release: "+result+", pinch="+pinched+", pan="+panned+", shifted="+(front.getTranslationX()!=0));
             if(pinched||panned){returnSwipe();gestures.interacted();}
             else if(result==PhotoGesture.Action.TAP)performClick();
-            else if(result==PhotoGesture.Action.NEXT||result==PhotoGesture.Action.PREVIOUS){pendingSwipe=result==PhotoGesture.Action.NEXT?1:-1;final int direction=pendingSwipe;gestures.navigate(direction);postDelayed(()->{if(pendingSwipe==direction&&!touchOwned)returnSwipe();},2000);}
+            else if(!staticMode&&(result==PhotoGesture.Action.NEXT||result==PhotoGesture.Action.PREVIOUS)){pendingSwipe=result==PhotoGesture.Action.NEXT?1:-1;final int direction=pendingSwipe;gestures.navigate(direction);postDelayed(()->{if(pendingSwipe==direction&&!touchOwned)returnSwipe();},2000);}
             else {returnSwipe();gestures.interacted();}
         }else if(action==MotionEvent.ACTION_CANCEL){gesture.cancel();touchOwned=false;returnSwipe();}
         return true;

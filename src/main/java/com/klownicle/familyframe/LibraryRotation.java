@@ -7,7 +7,7 @@ import java.util.*;
 
 /** Offline calendar policy mirrors the controller. Inactive libraries remain in the cache. */
 final class LibraryRotation {
-    static String mode(JSONObject settings){return settings==null?"off":settings.optString("alternateLibraries","off");}
+    static String mode(JSONObject settings){return settings==null||LatestPlayback.selected(settings)?"off":settings.optString("alternateLibraries","off");}
     static boolean enabled(JSONObject settings){return !"off".equals(mode(settings));}
     private static ZoneId zone(JSONObject settings){try{return ZoneId.of(settings.optString("timezone","America/New_York"));}catch(Exception ignored){return ZoneId.of("America/New_York");}}
     private static LocalDate start(JSONObject settings,long now){LocalDate date=Instant.ofEpochMilli(now).atZone(zone(settings)).toLocalDate();return "weekly".equals(mode(settings))?date.minusDays(date.getDayOfWeek().getValue()-1):"monthly".equals(mode(settings))?date.withDayOfMonth(1):date;}
